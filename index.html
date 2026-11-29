@@ -67,6 +67,8 @@
   .st.han{background:#fffaf0;border:4px solid #c62828;color:#c62828}
   .pl .nm{font-weight:900;font-size:17px;line-height:1.2}
   .pl .sb{font-size:13px;color:var(--sub)}
+  .pl .clk{margin-left:auto;flex:none;font-weight:900;font-size:22px;font-variant-numeric:tabular-nums;background:#f6efe2;border-radius:10px;padding:4px 10px}
+  .pl .clk.low{background:var(--red);color:#fff}
   .status{text-align:center;font-weight:900;font-size:20px;padding:10px;border-radius:14px;background:#fff;border:2px solid var(--line);margin-bottom:10px;min-height:48px}
   .status.mine{background:#fff1e4;border-color:var(--pri);color:#c85a10;animation:pulse 1.2s infinite}
   .status.warn{background:#ffe9e9;border-color:var(--red);color:#b3261e}
@@ -99,6 +101,7 @@
     .make{grid-template-columns:1fr 1fr}
     header.top h1{font-size:22px}
     .status{font-size:17px}
+    .pl{padding:8px;gap:6px}.pl .st{width:24px;height:24px}.pl .clk{font-size:16px;padding:3px 6px}
   }
 </style>
 </head>
@@ -152,8 +155,8 @@
     <span class="chip" id="gInfo"></span>
   </div>
   <div class="players">
-    <div class="pl" id="plB"><div class="st" id="stB"></div><div><div class="nm" id="nmB"></div><div class="sb" id="sbB"></div></div></div>
-    <div class="pl" id="plW"><div class="st" id="stW"></div><div><div class="nm" id="nmW"></div><div class="sb" id="sbW"></div></div></div>
+    <div class="pl" id="plB"><div class="st" id="stB"></div><div><div class="nm" id="nmB"></div><div class="sb" id="sbB"></div></div><div class="clk hidden" id="clkB"></div></div>
+    <div class="pl" id="plW"><div class="st" id="stW"></div><div><div class="nm" id="nmW"></div><div class="sb" id="sbW"></div></div><div class="clk hidden" id="clkW"></div></div>
   </div>
   <div class="status" id="gStatus"></div>
   <div class="boardwrap" id="boardWrap"><canvas id="cv"></canvas></div>
@@ -185,6 +188,12 @@
     </div>
     <div class="field" id="fStones"><label>한 사람의 돌 개수</label>
       <div class="seg" id="segStones"><button data-v="5">5개</button><button data-v="7">7개</button><button data-v="10">10개</button></div>
+    </div>
+    <div class="field" id="fRule33"><label>3-3 규칙</label>
+      <div class="seg" id="segRule33"><button data-v="1">3-3 금지 (흑·백 모두)</button><button data-v="0">3-3 허용 (자유)</button></div>
+    </div>
+    <div class="field" id="fTime"><label>한 사람당 제한 시간</label>
+      <div class="seg" id="segTime"><button data-v="5">5분</button><button data-v="10">10분</button><button data-v="15">15분</button><button data-v="20">20분</button></div>
     </div>
     <div class="field" id="fTitle"><label>방 이름</label><input id="inTitle" maxlength="20" /></div>
     <div class="field hidden" id="fLocalNames"><label>두 사람 이름 (왼쪽이 먼저 둬요)</label>
@@ -274,13 +283,59 @@ function fiveLine(b, i, n, c) {
   }
   return null;
 }
+/* i 에 놓은 돌이 (dx,dy) 방향으로 '열린 3'을 만드는가:
+   한 수를 더 두면 양 끝이 모두 빈 '열린 4'가 될 수 있는 모양 (한 칸 띈 3 포함). b 는 i 에 돌이 놓인 배열 */
+function openThree(b, i, n, dx, dy) {
+  const c = b[i], x0 = i % n, y0 = (i / n) | 0;
+  const at = k => { const x = x0 + dx*k, y = y0 + dy*k; return x >= 0 && y >= 0 && x < n && y < n ? b[y*n + x] : null; };
+  for (let k = -4; k <= 4; k++) {
+    if (k === 0 || at(k) !== '.') continue;
+    const j = (y0 + dy*k) * n + x0 + dx*k;
+    b[j] = c;
+    let lo = 0, hi = 0;
+    while (at(lo - 1) === c) lo--;
+    while (at(hi + 1) === c) hi++;
+    const open = hi - lo + 1 === 4 && k >= lo && k <= hi && at(lo - 1) === '.' && at(hi + 1) === '.';
+    b[j] = '.';
+    if (open) return true;
+  }
+  return false;
+}
+/* 3-3 자리: 열린 3이 동시에 두 개 이상 생김. 단, 다섯 줄이 완성되면 둘 수 있어요 */
+function isForbidden33(board, i, n, c) {
+  if (board[i] !== '.') return false;
+  const b = board.split(''); b[i] = c;
+  if (fiveLine(b, i, n, c)) return false;
+  let count = 0;
+  for (const [dx, dy] of [[1,0],[0,1],[1,1],[1,-1]]) if (openThree(b, i, n, dx, dy)) count++;
+  return count >= 2;
+}
+/* 누구도 다섯 줄을 만들 수 없는 판인가 (남은 차례 수까지 계산) */
+function omokDead(board, n, turn, rule33) {
+  const empty = [...board].filter(p => p === '.').length;
+  if (rule33 && ![...board].some((p, i) => p === '.' && !isForbidden33(board, i, n, turn))) return true;  // 둘 곳이 없음
+  const left = { [turn]: Math.ceil(empty / 2), [other(turn)]: Math.floor(empty / 2) };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    for (const [dx, dy] of [[1,0],[0,1],[1,1],[1,-1]]) {
+      const ex = x + dx*4, ey = y + dy*4;
+      if (ex < 0 || ex >= n || ey < 0 || ey >= n) continue;
+      let black = 0, white = 0;
+      for (let k = 0; k < 5; k++) { const p = board[(y + dy*k) * n + x + dx*k]; if (p === 'B') black++; else if (p === 'W') white++; }
+      if (!white && 5 - black <= left.B) return false;
+      if (!black && 5 - white <= left.W) return false;
+    }
+  }
+  return true;
+}
 function playOmok(s, i) {
   if (s.board[i] !== '.') return fail('이미 돌이 있는 자리예요');
+  if (s.rule33 && isForbidden33(s.board, i, s.size, s.turn)) return fail('3-3 자리라서 둘 수 없어요');
   const b = s.board.split(''), me = s.turn; b[i] = me;
   const line = fiveLine(b, i, s.size, me), full = !b.includes('.');
+  const dead = !line && !full && omokDead(b.join(''), s.size, other(me), s.rule33);
   return { state: { ...s, board: b.join(''), turn: other(me), lastMove: i, moveCount: s.moveCount + 1,
-    status: line || full ? 'ended' : 'playing',
-    winner: line ? me : full ? 'draw' : null, reason: line ? 'five' : full ? 'full' : null, winLine: line || [] } };
+    status: line || full || dead ? 'ended' : 'playing',
+    winner: line ? me : full || dead ? 'draw' : null, reason: line ? 'five' : full ? 'full' : dead ? 'dead' : null, winLine: line || [] } };
 }
 function playBaduk(s, i) {
   const n = s.size;
@@ -295,7 +350,26 @@ function playBaduk(s, i) {
   if (mine.libs === 0) return fail('자충수! 두자마자 잡히는 자리에는 둘 수 없어요');
   const ko = (captured.length === 1 && mine.stones.length === 1 && mine.libs === 1) ? captured[0] : -1;
   const caps = { ...s.captures }; caps[me] += captured.length;
-  return { state: { ...s, board: b.join(''), turn: op, ko, passes: 0, captures: caps, lastMove: i, moveCount: s.moveCount + 1 } };
+  const ns = { ...s, board: b.join(''), turn: op, ko, passes: 0, captures: caps, lastMove: i, moveCount: s.moveCount + 1 };
+  if (badukSettled(ns.board, n)) {                       // 더 둘 곳이 없으면 자동 계가
+    const sc = scoreArea(ns.board, n);
+    Object.assign(ns, { status: 'ended', score: { B: sc.B, W: sc.W }, terr: sc.terr, winner: sc.B > sc.W ? 'B' : 'W', reason: 'settled' });
+  }
+  return { state: ns };
+}
+/* 흑과 백 모두, 둘 수 있는 곳이 '자기 눈 메우기'나 자충수뿐인 상태 */
+function badukSettled(board, n) {
+  for (let i = 0; i < n*n; i++) {
+    if (board[i] !== '.') continue;
+    const around = neighbors(i, n);
+    for (const c of ['B', 'W']) {
+      if (around.every(q => board[q] === c)) continue;   // 자기 눈
+      if (around.some(q => board[q] === '.')) return false;
+      const b = board.split(''); b[i] = c;
+      if (around.some(q => b[q] === other(c) && groupOf(b, q, n).libs === 0) || groupOf(b, i, n).libs > 0) return false;
+    }
+  }
+  return true;
 }
 function scoreArea(board, n) {
   let B = 0, W = 0; const terr = Array(n*n).fill('.'), seen = new Uint8Array(n*n);
@@ -537,6 +611,10 @@ function playJanggi(s, from, to) {
     lastFrom: from, lastMove: to, moveCount: s.moveCount + 1 };
   if (face && s.bikjang) Object.assign(ns, { status: 'ended', winner: 'draw', reason: 'bikjang' });
   else if (ns.check && !hasMove(ns, turn, janggiTargets)) Object.assign(ns, { status: 'ended', winner: me, reason: 'mate' });
+  else if (!/[rchep]/i.test(board)) {                     // 양쪽 다 공격할 말이 없으면 점수로 끝내요
+    const score = janggiScore(board);
+    Object.assign(ns, { status: 'ended', score, winner: score.B > score.W ? 'B' : 'W', reason: 'dead' });
+  }
   return { state: ns };
 }
 
@@ -545,7 +623,8 @@ function playJanggi(s, from, to) {
    board: 돌 하나에 8글자(x 4자리 + y 4자리), 떨어진 돌은 '--------'. 앞쪽 절반이 'B' 자리 돌.
    size: 한 사람의 돌 개수.  shot: { i: 돌 번호, dx, dy: 힘의 방향과 세기(정수, 길이 최대 1000) }
    같은 입력이면 어느 기기에서나 같은 결과가 나오도록 사칙연산과 제곱근만 써요. */
-const AK = { R: 34, MAX_SPEED: 16, REACH: 1400, BOUNCE: 0.92 };
+// BOUNCE(반발계수): 1이면 완전탄성충돌. 실제처럼 친 돌이 따라 나가도록 비탄성충돌로 해요
+const AK = { R: 34, MAX_SPEED: 16, REACH: 1700, BOUNCE: 0.3 };
 const AK_FRICTION = AK.MAX_SPEED * AK.MAX_SPEED / (2 * AK.REACH);   // 한 계산 단계마다 줄어드는 속력
 const pad4 = v => String(v).padStart(4, '0');
 function akEncode(stones) { return stones.map(s => s.out ? '--------' : pad4(Math.round(s.x)) + pad4(Math.round(s.y))).join(''); }
@@ -590,7 +669,7 @@ function akSimulate(board, shot) {
       const closing = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny;
       if (closing <= 0) continue;                       // 서로 가까워질 때만 부딪힘
       p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push;
-      const j = closing * (1 + AK.BOUNCE) / 2;          // 무게가 같은 두 돌의 충돌
+      const j = closing * (1 + AK.BOUNCE) / 2;          // 무게가 같은 두 돌의 비탄성충돌
       p.vx -= j * nx; p.vy -= j * ny; q.vx += j * nx; q.vy += j * ny;
     }
     for (const p of st) if (!p.out && (p.x < 0 || p.x > 1000 || p.y < 0 || p.y > 1000)) { p.out = true; p.vx = p.vy = 0; }
@@ -616,18 +695,47 @@ function playAlkkagi(s, shot) {
 }
 
 /* ---------- 공통 ---------- */
-function newState(game, size) {
+const isTotalClock = game => game === 'chess' || game === 'janggi';
+const DEFAULT_LIMIT = { omok: 30, baduk: 30, chess: 600, janggi: 600, alkkagi: 0 };   // 초
+function newState(game, size, opts = {}) {
   const board = game === 'chess' ? CHESS_START : game === 'janggi' ? janggiStart() : game === 'alkkagi' ? akStart(size) : '.'.repeat(size * size);
   const s = { game, size, board, turn: 'B', ko: -1, passes: 0,
     captures: { B: 0, W: 0 }, lastMove: -1, lastFrom: -1, moveCount: 0, status: 'playing',
     winner: null, reason: null, winLine: [], score: null, terr: '',
-    castle: game === 'chess' ? 'KQkq' : '', ep: -1, halfmove: 0, history: [], check: false, bikjang: false };
+    castle: game === 'chess' ? 'KQkq' : '', ep: -1, halfmove: 0, history: [], check: false, bikjang: false,
+    timeLimit: opts.timeLimit ?? DEFAULT_LIMIT[game], rule33: game === 'omok' && (opts.rule33 ?? true) };
+  const total = isTotalClock(game) ? s.timeLimit * 1000 : 0;
+  s.timeLeft = { B: total, W: total };
   if (game === 'chess') s.history = [chessKey(s)];
   return s;
 }
 const sizeOf = (game, badukSize, stoneCount) => ({ omok: 15, baduk: badukSize, chess: 8, janggi: 9, alkkagi: stoneCount })[game];
 const STATE_KEYS = Object.keys(newState('omok', 15));
-const pickState = s => Object.fromEntries(STATE_KEYS.map(k => [k, s[k] ?? null]));
+/* 예전에 만든 방에는 없는 항목(시계 등)은 새로 만들지 않아요 */
+const pickState = s => Object.fromEntries(STATE_KEYS.filter(k => k in s).map(k => [k, s[k] ?? null]));
+
+/* 체스·장기는 한 사람당 총 시간, 오목·바둑은 한 수마다 시간. 첫 수를 둔 뒤부터 시계가 가요 */
+const clockOn = s => s.timeLimit > 0 && s.status === 'playing' && s.moveCount > 0;
+/* elapsed: 지금 차례가 시작된 뒤 흐른 시간(밀리초) */
+function remainingMs(s, c, elapsed) {
+  const base = isTotalClock(s.game) ? s.timeLeft[c] : s.timeLimit * 1000;
+  return clockOn(s) && s.turn === c && (isTotalClock(s.game) || s.status === 'playing') ? base - elapsed : base;
+}
+function tickClock(prev, next, elapsed) {
+  if (!isTotalClock(prev.game) || !clockOn(prev)) return next;
+  return { ...next, timeLeft: { ...prev.timeLeft, [prev.turn]: Math.max(0, Math.round(prev.timeLeft[prev.turn] - elapsed)) } };
+}
+/* 체스에서 남은 말로는 체크메이트를 시킬 수 없는 경우 */
+function cannotMate(board, c) {
+  const mine = [...board].filter(p => owner(p) === c && p.toUpperCase() !== 'K').map(p => p.toUpperCase());
+  const theirs = [...board].filter(p => owner(p) === other(c)).length;
+  return !mine.length || (mine.length === 1 && 'NB'.includes(mine[0]) && theirs === 1);
+}
+function timeoutState(s) {
+  if (s.status !== 'playing') return fail('이미 끝난 대국이에요');
+  const winner = other(s.turn), draw = s.game === 'chess' && cannotMate(s.board, winner);
+  return { state: { ...s, status: 'ended', winner: draw ? 'draw' : winner, reason: draw ? 'timeoutDraw' : 'timeout' } };
+}
 
 /* 체스·장기: 그 말이 지금 갈 수 있는 칸 (차례와 상관없이 확인 가능) */
 function targetsOf(s, from) {
@@ -697,6 +805,12 @@ function show(id) { ['scrLogin','scrLobby','scrGame'].forEach(s => $(s).classLis
 let me = JSON.parse(localStorage.getItem('gb_me') || 'null');
 if (!localStorage.getItem('gb_uid')) localStorage.setItem('gb_uid', Math.random().toString(36).slice(2) + Date.now().toString(36));
 const UID = localStorage.getItem('gb_uid');
+function ruleText(r) {
+  const parts = [];
+  if (r.game === 'omok') parts.push(r.rule33 === true ? '3-3 금지' : '3-3 허용');
+  if (r.timeLimit > 0) parts.push(isTotalClock(r.game) ? `한 사람당 ${Math.round(r.timeLimit / 60)}분` : `한 수 ${Number(r.timeLimit)}초`);
+  return parts.join(' · ');
+}
 const myName = () => `${me.nick}(${me.cls} ${me.num}번)`;
 const gameLabel = (game, size) => GAMES[game].name + (game === 'baduk' ? ` ${size}×${size}` : game === 'alkkagi' ? ` (돌 ${size}개)` : '');
 
@@ -745,7 +859,7 @@ function renderRooms(rooms) {
     const g = GAMES[r.game];
     return `<div class="room">
       <div class="t">${g.icon} ${esc(r.title)} <span class="badge ${st[0]}">${st[1]}</span></div>
-      <div class="p">${esc(gameLabel(r.game, r.size))}<br>${g.side.B} ${esc(r.black?.name || '—')}<br>${g.side.W} ${esc(r.white?.name || '기다리는 중…')}</div>
+      <div class="p">${esc(gameLabel(r.game, r.size))}${ruleText(r) ? ' · ' + esc(ruleText(r)) : ''}<br>${g.side.B} ${esc(r.black?.name || '—')}<br>${g.side.W} ${esc(r.white?.name || '기다리는 중…')}</div>
       <div class="acts">
         ${mine ? `<button class="btn sm" data-open="${esc(r.id)}">▶ 내 대국으로</button>`
           : canJoin ? `<button class="btn green sm" data-join="${esc(r.id)}">✋ 참가</button><button class="btn ghost sm" data-open="${esc(r.id)}">👀 관전</button>`
@@ -760,11 +874,14 @@ $('roomList').onclick = e => {
 };
 
 /* ---- 방 만들기 모달 ---- */
-let mk = { mode: 'online', game: 'omok', size: 9, stones: 5 };
+let mk = { mode: 'online', game: 'omok', size: 9, stones: 5, rule33: 1, minutes: 10 };
 function segSet(id, v) { [...$(id).children].forEach(b => b.classList.toggle('on', b.dataset.v == v)); }
 function syncMake() {
   segSet('segGame', mk.game); segSet('segSize', mk.size); segSet('segStones', mk.stones);
   $('fStones').classList.toggle('hidden', mk.game !== 'alkkagi');
+  segSet('segRule33', mk.rule33); segSet('segTime', mk.minutes);
+  $('fRule33').classList.toggle('hidden', mk.game !== 'omok');
+  $('fTime').classList.toggle('hidden', !isTotalClock(mk.game));
   $('fSize').classList.toggle('hidden', mk.game !== 'baduk');
   $('inTitle').value = `${me.nick}의 ${GAMES[mk.game].name}방`;
   $('inLB').placeholder = GAMES[mk.game].side.B;
@@ -785,19 +902,22 @@ document.querySelectorAll('[data-make]').forEach(b => b.onclick = () => openMake
 $('segGame').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.game = v; syncMake(); };
 $('segSize').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.size = +v; segSet('segSize', v); };
 $('segStones').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.stones = +v; segSet('segStones', v); };
+$('segRule33').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.rule33 = +v; segSet('segRule33', v); };
+$('segTime').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.minutes = +v; segSet('segTime', v); };
 $('mdCancel').onclick = () => $('mdMake').classList.add('hidden');
 $('mdOk').onclick = async () => {
   const game = mk.game, size = sizeOf(game, mk.size, mk.stones);
+  const opts = { rule33: !!mk.rule33, timeLimit: isTotalClock(game) ? mk.minutes * 60 : undefined };
   $('mdMake').classList.add('hidden');
   if (mk.mode === 'local') {
-    openLocal({ ...newState(game, size), title: `한 기기 ${gameLabel(game, size)}`,
+    openLocal({ ...newState(game, size, opts), turnAt: null, title: `한 기기 ${gameLabel(game, size)}`,
       black: { name: $('inLB').value.trim() || `${GAMES[game].plain.B} 친구` },
       white: { name: $('inLW').value.trim() || `${GAMES[game].plain.W} 친구` } });
     return;
   }
   try {
     const ref = await F.addDoc(F.collection(db, ROOMS), {
-      ...newState(game, size), status: 'waiting', title: $('inTitle').value.trim() || '이름 없는 방',
+      ...newState(game, size, opts), turnAt: null, status: 'waiting', title: $('inTitle').value.trim() || '이름 없는 방',
       black: { uid: UID, name: myName() }, white: null, createdBy: UID,
       createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() });
     openOnline(ref.id);
@@ -830,6 +950,11 @@ function openOnline(id) {
   unRoom = F.onSnapshot(roomRef, snap => {
     if (!snap.exists()) { toast('방이 없어졌어요'); goLobby(); return; }
     const next = snap.data();
+    // 서버 시각을 알 수 없을 때는, 방금 바뀐 데이터의 서버 시각으로 기기 시계의 차이를 어림해요
+    if (G && !httpClock && !snap.metadata.fromCache && next.updatedAt && millis(next.updatedAt) !== millis(G.updatedAt)) {
+      const sample = millis(next.updatedAt) - Date.now();
+      skew = snapClock ? Math.max(skew, sample) : sample; snapClock = true;
+    }
     if (!G || G.board !== next.board || G.turn !== next.turn || G.status !== next.status) clearPick();
     G = next;
     if (G.status === 'playing' && G.turn !== prevTurn && myColor() === G.turn && prevTurn) navigator.vibrate?.(80);
@@ -853,25 +978,82 @@ async function joinRoom(id) {
   } catch (e) { toast(e.message); return false; }
 }
 
+/* ---- 시계 ---- */
+let skew = 0, httpClock = false, snapClock = false;   // 서버 시각 - 이 기기 시각
+if (location.protocol.startsWith('http')) {
+  const t0 = Date.now();
+  fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then(r => {
+    const server = Date.parse(r.headers.get('date'));
+    if (server) { skew = server + 500 - (t0 + Date.now()) / 2; httpClock = true; }
+  }).catch(() => {});
+}
+const millis = v => v == null ? null : typeof v === 'number' ? v : v.toMillis();
+const nowMs = () => mode === 'local' ? Date.now() : Date.now() + skew;
+const stamp = () => mode === 'local' ? Date.now() : F.serverTimestamp();
+const elapsedOf = d => clockOn(d) && d.turnAt != null ? Math.max(0, nowMs() - millis(d.turnAt)) : 0;
+const isLate = d => clockOn(d) && remainingMs(d, d.turn, elapsedOf(d)) < -1500;
+function clockText(d, ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return isTotalClock(d.game) ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}초`;
+}
+let claiming = false;
+async function claimTimeout(threshold) {
+  claiming = true;
+  const seen = G.moveCount;
+  await act(d => d.moveCount !== seen || !clockOn(d) || remainingMs(d, d.turn, elapsedOf(d)) > threshold ? fail('') : patchOf(timeoutState(d), d));
+  setTimeout(() => claiming = false, 1500);
+}
+function updateClocks() {
+  if (!G) return;
+  const elapsed = elapsedOf(G);
+  for (const c of ['B', 'W']) {
+    const el = $('clk' + c), has = G.timeLimit > 0;
+    el.classList.toggle('hidden', !has);
+    if (!has) continue;
+    const left = remainingMs(G, c, elapsed);
+    el.textContent = clockText(G, left);
+    el.classList.toggle('low', G.status === 'playing' && G.turn === c && left <= 10000);
+    if (G.status === 'ended' && G.reason?.startsWith('timeout') && G.turn === c) el.textContent = clockText(G, 0);
+  }
+  if (claiming || !clockOn(G)) return;
+  const left = remainingMs(G, G.turn, elapsed);
+  if (mode === 'local') { if (left <= 0) claimTimeout(0); return; }
+  const mine = colorIn(G);                    // 관전자는 판정하지 않아요
+  // 자기 시간은 바로, 상대 시간은 3초 기다렸다가 (상대 기기가 꺼진 경우를 위해)
+  if (mine === G.turn && left <= 0) claimTimeout(0);
+  else if (mine && mine !== G.turn && left <= -3000) claimTimeout(-3000);
+}
+setInterval(updateClocks, 200);
+
 /* 모든 행동은 같은 규칙 함수로: 온라인은 트랜잭션, 로컬은 바로 적용 */
 async function act(fn) {
-  if (mode === 'local') { const r = fn(G); if (r.error) return toast(r.error); G = { ...G, ...r.patch }; clearPick(); renderGame(); return; }
+  if (mode === 'local') { const r = fn(G); if (r.error !== undefined) return r.error && toast(r.error); G = { ...G, ...r.patch }; clearPick(); renderGame(); return; }
   try {
     await F.runTransaction(db, async tx => {
       const s = await tx.get(roomRef); if (!s.exists()) throw new Error('방이 없어졌어요');
-      const r = fn(s.data()); if (r.error) throw new Error(r.error);
+      const r = fn(s.data()); if (r.error !== undefined) throw new Error(r.error);
       tx.update(roomRef, { ...r.patch, updatedAt: F.serverTimestamp() });
     });
-  } catch (e) { toast(e.message); pending = -1; draw(); }
+  } catch (e) {
+    if (e.code === 'permission-denied') toast('저장하지 못했어요. 화면을 새로고침해 주세요 🔄');
+    else if (e.message) toast(e.message);
+    pending = -1; draw();
+  }
 }
 const colorIn = d => mode === 'local' ? d.turn : d.black?.uid === UID ? 'B' : d.white?.uid === UID ? 'W' : null;
-const patchOf = r => r.error ? r : { patch: pickState(r.state) };
+/* d: 바뀌기 전 상태. 쓴 시간을 빼고, 차례가 넘어가면 새 차례의 시작 시각을 남겨요 */
+function patchOf(r, d) {
+  if (r.error !== undefined) return r;
+  const state = tickClock(d, r.state, elapsedOf(d)), patch = pickState(state);
+  if (d.timeLimit > 0 && state.moveCount !== d.moveCount) patch.turnAt = stamp();
+  return { patch };
+}
 function move(to, from, promo) {
   const seen = G.moveCount;   // 화면에서 보고 둔 수와 서버의 수가 같을 때만 적용
   act(d => {
     if (d.status === 'waiting') return fail('상대가 아직 안 들어왔어요');
     if (colorIn(d) !== d.turn || d.moveCount !== seen) return fail('상대 차례예요 ⏳');
-    return patchOf(playAt(d, to, from, promo));
+    return patchOf(isLate(d) ? timeoutState(d) : playAt(d, to, from, promo), d);
   });
 }
 $('btnPass').onclick = () => {
@@ -879,18 +1061,18 @@ $('btnPass').onclick = () => {
   const warn = G.game === 'janggi'
     ? (G.bikjang ? '지금은 빅장이에요. 쉬면 무승부가 돼요. 쉴까요?' : '이번 차례를 쉴까요? 두 사람이 연속으로 쉬면 남은 말 점수로 승부를 정해요.')
     : '이번 차례를 쉴까요? 두 사람이 연속으로 쉬면 대국이 끝나고 집을 세요.';
-  if (confirm(warn)) act(d => colorIn(d) !== d.turn || d.moveCount !== seen ? fail('상대 차례예요') : patchOf(doPass(d)));
+  if (confirm(warn)) act(d => colorIn(d) !== d.turn || d.moveCount !== seen ? fail('상대 차례예요') : patchOf(isLate(d) ? timeoutState(d) : doPass(d), d));
 };
 $('btnResign').onclick = () => {
   const loser = myColor(), seen = G.moveCount;
   if (!confirm(mode === 'local' ? `${GAMES[G.game].side[loser]} 쪽이 기권할까요?` : '정말 기권할까요?')) return;
   act(d => {
-    if (mode === 'local') return d.moveCount !== seen ? fail('다시 눌러 주세요') : patchOf(doResign(d, loser));
-    const c = colorIn(d); return !c ? fail('대국자만 기권할 수 있어요') : patchOf(doResign(d, c));
+    if (mode === 'local') return d.moveCount !== seen ? fail('다시 눌러 주세요') : patchOf(doResign(d, loser), d);
+    const c = colorIn(d); return !c ? fail('대국자만 기권할 수 있어요') : patchOf(doResign(d, c), d);
   });
 };
 $('btnRematch').onclick = () => act(d => d.status !== 'ended' ? fail('이미 새 대국이 시작됐어요')
-  : { patch: { ...newState(d.game, d.size), black: d.white, white: d.black } });
+  : { patch: { ...newState(d.game, d.size, { timeLimit: d.timeLimit ?? 0, rule33: d.rule33 ?? false }), turnAt: stamp(), black: d.white, white: d.black } });
 $('btnDelete').onclick = async () => { if (!confirm('이 방을 없앨까요?')) return; try { stopRoom(); await F.deleteDoc(roomRef); } catch (e) { toast(e.message); } goLobby(); };
 $('btnJoin').onclick = () => joinRoom(roomRef.id);
 
@@ -914,9 +1096,9 @@ function renderForms() {
 
 const STONE_CLASS = { omok: { B: 'black', W: 'white' }, baduk: { B: 'black', W: 'white' }, chess: { B: 'white', W: 'black' }, janggi: { B: 'cho', W: 'han' }, alkkagi: { B: 'black', W: 'white' } };
 const HELP = {
-  alkkagi: `<b>내 돌을 손가락으로 잡고 뒤로 끌었다가 놓으면</b> 반대쪽으로 튕겨 나가요. 많이 끌수록 세게 가요.<br>
+  alkkagi: `<b>내 돌을 손가락으로 잡고 뒤로 끌었다가 놓으면</b> 반대쪽으로 튕겨 나가요. 많이 끌수록 세게 가요. <b>너무 세게 치면 내 돌도 따라 나갈 수 있어요!</b><br>
     돌의 중심이 판 밖으로 나가면 탈락! 번갈아 한 번씩 치고, <b>상대 돌을 모두 떨어뜨리면</b> 이겨요. (취소: 돌 쪽으로 다시 끌어서 놓기)`,
-  omok: '가로·세로·대각선으로 <b>같은 색 돌 5개</b>를 먼저 이으면 이겨요. (자유 오목: 6목 이상도 승리)',
+  omok: '가로·세로·대각선으로 <b>같은 색 돌 5개</b>를 먼저 이으면 이겨요. (6목 이상도 승리)<br>누구도 다섯 줄을 만들 수 없게 되면 자동으로 무승부예요.',
   baduk: `상대 돌을 둘러싸면 잡을 수 있어요. 두 사람이 연속으로 <b>패스</b>하면 끝나고 <b>집(빈칸+내 돌)</b>을 세요.<br>
     ⚠️ 죽은 돌은 자동으로 판정하지 않으니, 끝내기 전에 직접 잡아서 들어내세요. 백은 덤 ${KOMI}집을 받아요.`,
   chess: `<b>말을 누르면</b> 이름과 갈 수 있는 칸이 보여요. 초록 점(●)은 이동, 빨간 테두리(○)는 잡기예요.<br>
@@ -925,7 +1107,8 @@ const HELP = {
     초가 먼저 둬요. 상대 궁이 <b>장군</b>을 피할 수 없으면(외통수) 이겨요.<br>
     <b>빅장</b>(두 궁이 마주 봄): 상대가 막지 않거나 쉬면 무승부. 두 사람이 연속으로 쉬면 남은 말 점수로 정해요(한은 덤 ${JANGGI_KOMI}점).`
 };
-const DRAW_TEXT = { full: '판이 꽉 찼어요', stalemate: '스테일메이트(둘 곳이 없어요)', material: '남은 말로는 체크메이트를 할 수 없어요',
+const HELP_33 = '<br>🚫 <b>3-3 금지</b>: 돌 하나로 <b>열린 3이 두 개</b> 생기는 자리(빨간 ✕)에는 흑·백 모두 둘 수 없어요. 다섯 줄이 완성되면 괜찮아요. (4-4, 4-3은 가능)';
+const DRAW_TEXT = { dead: '누구도 다섯 줄을 만들 수 없어요', timeoutDraw: '시간이 끝났지만, 상대도 남은 말로는 체크메이트를 할 수 없어요', full: '판이 꽉 찼어요', stalemate: '스테일메이트(둘 곳이 없어요)', material: '남은 말로는 체크메이트를 할 수 없어요',
   allout: '양쪽 돌이 모두 떨어졌어요', fifty: '50수 동안 잡기도 폰 이동도 없었어요', repetition: '같은 모양이 3번 나왔어요', bikjang: '빅장' };
 
 function renderGame() {
@@ -957,6 +1140,7 @@ function renderGame() {
     if (G.check) { warn = true; msg = (G.game === 'chess' ? '⚠️ 체크! 킹을 지켜요 · ' : '⚠️ 장군! 궁을 지켜요 · ') + msg; }
     else if (G.bikjang) { warn = true; msg = '👑 빅장! 막지 않으면 무승부 · ' + msg; }
     else if (G.passes === 1) msg += ' · 상대가 한 수 쉬었어요';
+    if (G.timeLimit > 0 && G.moveCount === 0) msg += ' · ⏱️ 첫 수를 두면 시계가 시작돼요';
   } else {
     const wn = (G.winner === 'B' ? G.black : G.white)?.name, win = `${g.side[G.winner]} ${wn} 승리!`;
     if (G.winner === 'draw') msg = `🤝 무승부 — ${DRAW_TEXT[G.reason] || ''}`;
@@ -964,9 +1148,11 @@ function renderGame() {
     else if (G.reason === 'five') msg = `🎉 ${win} 다섯 줄 완성`;
     else if (G.reason === 'mate') msg = `🎉 ${G.game === 'chess' ? '체크메이트!' : '외통수!'} ${win}`;
     else if (G.reason === 'resign') msg = `🏳️ ${g.side[other(G.winner)]} 기권 → ${win}`;
-    else if (G.reason === 'count') {
+    else if (G.reason === 'timeout') msg = `⏰ ${g.side[other(G.winner)]} 시간 초과 → ${win}`;
+    else if (['count', 'settled', 'dead'].includes(G.reason)) {
       const unit = G.game === 'baduk' ? '집' : '점';
-      msg = `🧮 ${g.plain.B} ${G.score.B}${unit} : ${g.plain.W} ${G.score.W}${unit}(덤 포함) → ${win}`;
+      const why = G.reason === 'settled' ? '더 둘 곳이 없어 자동 계가! ' : G.reason === 'dead' ? '공격할 말이 없어 자동 종료! ' : '';
+      msg = `🧮 ${why}${g.plain.B} ${G.score.B}${unit} : ${g.plain.W} ${G.score.W}${unit}(덤 포함) → ${win}`;
     }
     if (mode === 'online' && mc && G.winner !== 'draw') msg += G.winner === mc ? ' 🏆' : ' 다음엔 이길 거예요 💪';
   }
@@ -986,7 +1172,8 @@ function renderGame() {
   $('pieceInfo').classList.toggle('hidden', noPieces);
   $('lbConfirm').classList.toggle('hidden', G.game === 'alkkagi');
   cv.style.touchAction = G.game === 'alkkagi' ? 'none' : 'manipulation';   // 알까기는 끌 때 화면이 따라 움직이지 않게
-  $('gHelp').innerHTML = HELP[G.game];
+  $('gHelp').innerHTML = (ruleText(G) ? `⏱️ <b>${esc(ruleText(G))}</b><br>` : '') + HELP[G.game] + (G.game === 'omok' && G.rule33 ? HELP_33 : '');
+  updateClocks();
   renderForms();
   renderPieceInfo();
   fit();
@@ -1155,6 +1342,10 @@ function draw() {
     if (G.lastMove >= 0) { const [x, y] = center(G.lastMove); dot(x, y, cell*0.14, '#ff3b3b'); }
     // 미리보기 / 확인 대기
     const canPlay = G.status === 'playing' && myColor() === G.turn;
+    if (canPlay && G.game === 'omok' && G.rule33) for (let i = 0; i < total; i++) if (isForbidden33(G.board, i, G.size, G.turn)) {
+      const [x, y] = center(i), r = cell * 0.22;
+      for (const [color, width] of [['#fff', 6], ['#d32f2f', 3]]) { ctx.strokeStyle = color; ctx.lineWidth = width; line(x - r, y - r, x + r, y + r); line(x - r, y + r, x + r, y - r); }
+    }
     const pv = pending >= 0 ? pending : hover;
     if (canPlay && pv >= 0 && G.board[pv] === '.') {
       const [x, y] = center(pv); stone(x, y, G.turn, pending >= 0 ? 0.75 : 0.4);
@@ -1189,6 +1380,7 @@ cv.addEventListener('click', e => {
   if (G.status !== 'playing') return;
   if (myColor() !== G.turn) return toast(mode === 'online' && !myColor() ? '관전 중이에요 👀' : '상대 차례예요 ⏳');
   if (G.board[i] !== '.') return toast('이미 돌이 있는 자리예요');
+  if (G.game === 'omok' && G.rule33 && isForbidden33(G.board, i, G.size, G.turn)) { pending = -1; draw(); return toast('🚫 3-3 자리라서 둘 수 없어요'); }
   if ($('optConfirm').checked && pending !== i) { pending = i; draw(); return; }
   pending = -1; move(i);
 });

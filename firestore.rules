@@ -18,6 +18,7 @@ service cloud.firestore {
 
       allow update: if validRoom(request.resource.data)
                     && keepsIdentity(request.resource.data, resource.data)
+                    && clockStamped(request.resource.data, resource.data)
                     && (isPlay(request.resource.data, resource.data)
                         || isJoin(request.resource.data, resource.data)
                         || isRematch(request.resource.data, resource.data));
@@ -33,9 +34,27 @@ service cloud.firestore {
               'title', 'black', 'white', 'createdBy', 'createdAt', 'updatedAt'];
     }
 
+    // 나중에 추가된 항목: 예전에 만든 방에는 없을 수 있음
+    function optionalKeys() {
+      return ['timeLimit', 'timeLeft', 'turnAt', 'rule33'];
+    }
+
+    function validOptions(d) {
+      return d.get('timeLimit', 0) in [0, 30, 300, 600, 900, 1200]
+          && d.get('rule33', false) is bool
+          && d.get('timeLeft', {}) is map && d.get('timeLeft', {}).keys().hasOnly(['B', 'W'])
+          && (d.get('turnAt', null) == null || d.get('turnAt', null) is timestamp);
+    }
+
+    // 시계가 있는 방은, 차례가 바뀔 때 서버 시각을 남겨야 함
+    function clockStamped(d, old) {
+      return d.get('timeLimit', 0) == 0 || d.moveCount == old.moveCount || d.get('turnAt', null) == request.time;
+    }
+
     // 항목 이름, 자료형, 길이 확인
     function validRoom(d) {
-      return d.keys().hasOnly(roomKeys()) && d.keys().hasAll(roomKeys())
+      return d.keys().hasOnly(roomKeys().concat(optionalKeys())) && d.keys().hasAll(roomKeys())
+          && validOptions(d)
           && d.title is string && d.title.size() <= 30
           && d.turn in ['B', 'W']
           && d.status in ['waiting', 'playing', 'ended']
@@ -74,6 +93,8 @@ service cloud.firestore {
     function keepsIdentity(d, old) {
       return d.game == old.game && d.size == old.size
           && d.board is string && d.board.size() == old.board.size()
+          && d.get('timeLimit', 0) == old.get('timeLimit', 0)
+          && d.get('rule33', false) == old.get('rule33', false)
           && d.title == old.title && d.createdBy == old.createdBy && d.createdAt == old.createdAt;
     }
 
