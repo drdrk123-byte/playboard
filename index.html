@@ -30,7 +30,7 @@
   .btn.red{background:var(--red);box-shadow:0 4px 0 #c93a3a}
   .btn.sm{padding:9px 14px;font-size:15px;border-radius:12px}
   .card{background:var(--card);border-radius:22px;padding:22px;box-shadow:0 6px 20px rgba(120,80,30,.08);border:2px solid var(--line)}
-  .center{display:flex;justify-content:center;align-items:center;min-height:100vh;padding:18px}
+  .center{display:flex;justify-content:center;align-items:center;min-height:calc(100vh - 52px);padding:18px}
   .login{max-width:440px;width:100%;text-align:center}
   .login .big{font-size:64px;margin-bottom:6px}
   .login h1{font-size:30px;margin-bottom:6px}
@@ -131,6 +131,7 @@
   .adm{background:#fff;border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;margin-bottom:8px}
   .adm .info{flex:1;min-width:0;line-height:1.5;word-break:break-all}
   .adm small{color:var(--sub)}
+  .maker{text-align:center;color:var(--sub);font-size:13px;font-weight:700;padding:10px 12px 22px}
   .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
   .promo button{padding:12px 4px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
@@ -327,6 +328,8 @@
     <div class="row"><button class="btn ghost" style="flex:1" id="admCancel">취소</button><button class="btn" style="flex:2" id="admOk">들어가기</button></div>
   </div>
 </div>
+
+<footer class="maker">만든 사람 · 용답초 5학년 상우쌤</footer>
 
 <div class="toast hidden" id="toast"></div>
 
