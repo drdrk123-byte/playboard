@@ -53,6 +53,7 @@ service cloud.firestore {
     // 등록된 학교 이름: 한 번 만들면 앱에서는 고치거나 지울 수 없음 (장난 이름은 관리자가 콘솔에서 삭제)
     match /schools/{id} {
       allow read: if true;
+      allow delete: if isAdmin();
       allow create: if request.resource.data.keys().hasOnly(['name', 'createdAt'])
                     && request.resource.data.name == id && schoolName(id)
                     && !id.matches('^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북|충청남|충북|충남|전라북|전라남|전북|전남|경상북|경상남|경북|경남|제주)(특별자치시|특별자치도|특별시|광역시|시|도)?[가-힣]{2,}초$')
@@ -73,6 +74,22 @@ service cloud.firestore {
           && d.lines is int && d.lines >= 0 && d.lines <= 5000
           && d.level is int && d.level >= 1 && d.level <= 60
           && d.updatedAt == request.time;
+    }
+
+    // 관리자: 콘솔에서만 만들 수 있는 admins/{계정 고유 번호} 문서가 있는, 비밀번호로 로그인한 계정
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;   // 쓰기는 앱에서 아무도 못 함
+    }
+
+    function isAdmin() {
+      return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'password'
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 잘못 올라간 순위 기록은 관리자만 지울 수 있음
+    match /{rankColl}/{docId} {
+      allow delete: if rankColl in (rankCollections().concat(['ranks_tetris'])) && isAdmin();
     }
 
     function rankCollections() {

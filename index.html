@@ -126,6 +126,11 @@
   .schools button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   #rkScope{flex-wrap:wrap}
   #rkScope button{flex:1 1 40%}
+  .warn{font-size:14px;font-weight:700;color:#c85a10;margin-top:6px;line-height:1.5}
+  .linkbtn{background:none;color:var(--sub);font-size:13px;font-weight:700;margin-top:14px;text-decoration:underline}
+  .adm{background:#fff;border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;margin-bottom:8px}
+  .adm .info{flex:1;min-width:0;line-height:1.5;word-break:break-all}
+  .adm small{color:var(--sub)}
   .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
   .promo button{padding:12px 4px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
@@ -156,10 +161,12 @@
       <div class="field" style="flex:1"><label>반</label><input id="inCls" placeholder="예) 5-2" maxlength="6" /></div>
       <div class="field" style="flex:1"><label>번호</label><input id="inNum" type="number" min="1" max="40" placeholder="예) 7" /></div>
     </div>
-    <div class="field"><label>닉네임</label><input id="inNick" placeholder="예) 바둑왕" maxlength="8" /></div>
+    <div class="field"><label>닉네임</label><input id="inNick" placeholder="별명 예) 바둑왕" maxlength="8" />
+      <div class="warn">⚠️ 닉네임에 <b>실명은 쓸 수 없어요.</b> 다른 사람에게 보이니 꼭 별명을 써 주세요.</div></div>
     <button class="btn" style="width:100%;margin-top:6px" id="btnLogin">반·번호로 입장하기 🚀</button>
     <button class="btn ghost" style="width:100%;margin-top:12px" id="btnGuest">로그인 없이 입장 (랭킹 기록 안 됨)</button>
     <div class="help" style="margin-top:8px">반·번호 없이도 모든 게임을 할 수 있어요. 닉네임은 비워도 돼요.</div>
+    <button class="linkbtn" id="btnAdmin">🔧 관리자</button>
   </div>
 </section>
 
@@ -304,6 +311,22 @@
   </div>
   <div class="help">키보드: ← → 이동 · ↑ 돌리기 · ↓ 내리기 · 스페이스 바로 놓기 · C 보관 · P 멈춤<br>한 번에 많은 줄을 지울수록 점수가 커지고, 10줄마다 빨라져요.</div>
 </section>
+
+<!-- 관리자 -->
+<section id="scrAdmin" class="wrap hidden">
+  <div class="gbar"><h2>🔧 관리자 모드</h2><button class="btn ghost sm" id="admRefresh">새로고침</button><button class="btn sm" id="admExit">나가기(로그아웃)</button></div>
+  <div class="seg" id="admTab" style="margin-bottom:10px"><button data-v="schools">학교</button><button data-v="ranks">랭킹</button><button data-v="rooms">대국방</button></div>
+  <select id="admColl" class="hidden" style="margin-bottom:10px"></select>
+  <div class="help" id="admNote" style="margin:0 0 10px"></div>
+  <div id="admList"></div>
+</section>
+<div class="modal hidden" id="mdAdmin">
+  <div class="card">
+    <h3>🔧 관리자 로그인</h3>
+    <div class="field"><label>관리자 비밀번호</label><input id="admPw" type="password" autocomplete="off" maxlength="60" /></div>
+    <div class="row"><button class="btn ghost" style="flex:1" id="admCancel">취소</button><button class="btn" style="flex:2" id="admOk">들어가기</button></div>
+  </div>
+</div>
 
 <div class="toast hidden" id="toast"></div>
 
@@ -1056,7 +1079,7 @@ function pieceInfo(game, p) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 let toastT; function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2400); }
-function show(id) { ['scrLogin','scrLobby','scrGame','scrTetris'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function show(id) { ['scrLogin','scrLobby','scrGame','scrTetris','scrAdmin'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
 let me = JSON.parse(localStorage.getItem('gb_me') || 'null');
 if (!localStorage.getItem('gb_uid')) localStorage.setItem('gb_uid', Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -2207,6 +2230,91 @@ window.addEventListener('keydown', e => {
   tetAct(a);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) tetPauseSet(true); });
+
+/* ================= 관리자: 잘못 올라간 학교·순위·대국방 지우기 =================
+   비밀번호는 코드에 두지 않아요. Firebase 가 확인하고, 콘솔에서만 만들 수 있는 admins 목록에 있는 계정만 지울 수 있어요. */
+const ADMIN_EMAIL = 'admin@lifegame-eea21.firebaseapp.com';
+let adm = null;   // { A, auth, tab, coll }
+const RANK_LABEL = c => {
+  if (c === 'ranks_tetris') return '테트리스';
+  const open = c.startsWith('ranks_open_'), game = c.replace(/^ranks_(open_)?/, '');
+  return (open ? '🌍 학교 간 · ' : '🏫 학교 안 · ') + (GAMES[game]?.name || game);
+};
+const RANK_ALL = [...RANK_GAMES.map(g => 'ranks_' + g), ...RANK_GAMES.map(g => 'ranks_open_' + g), 'ranks_tetris'];
+$('btnAdmin').onclick = () => { if (!db) return toast('Firebase 연결 후에 쓸 수 있어요'); $('admPw').value = ''; $('mdAdmin').classList.remove('hidden'); $('admPw').focus(); };
+$('admCancel').onclick = () => $('mdAdmin').classList.add('hidden');
+$('admPw').addEventListener('keydown', e => { if (e.key === 'Enter') $('admOk').click(); });
+$('admOk').onclick = async () => {
+  const pw = $('admPw').value; if (!pw) return toast('비밀번호를 써 주세요');
+  try {
+    const A = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
+    const auth = A.getAuth();
+    await A.setPersistence(auth, A.inMemoryPersistence);                 // 공용 기기에 로그인이 남지 않게
+    const { user } = await A.signInWithEmailAndPassword(auth, ADMIN_EMAIL, pw);
+    const mine = await F.getDoc(F.doc(db, 'admins', user.uid)).catch(() => null);
+    if (!mine?.exists()) { await A.signOut(auth); return toast('이 계정은 아직 관리자 목록에 없어요 (README의 관리자 설정 참고)'); }
+    adm = { A, auth, tab: 'schools', coll: 'ranks_omok' };
+  } catch (e) {
+    console.error(e);
+    return toast(['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].includes(e.code) ? '비밀번호가 맞지 않거나 관리자 계정이 아직 없어요'
+      : ['auth/operation-not-allowed', 'auth/password-login-disabled'].includes(e.code) ? '관리자 로그인 설정이 아직 안 됐어요 (README의 관리자 설정 참고)'
+      : e.code === 'auth/too-many-requests' ? '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요' : `로그인하지 못했어요 (${e.code || e.message})`);
+  }
+  $('admPw').value = ''; $('mdAdmin').classList.add('hidden');
+  stopLobby(); show('scrAdmin');
+  $('admColl').innerHTML = RANK_ALL.map(c => `<option value="${c}">${RANK_LABEL(c)}</option>`).join('');
+  loadAdmin();
+};
+async function loadAdmin() {
+  if (!adm) return;
+  segSet('admTab', adm.tab); $('admColl').classList.toggle('hidden', adm.tab !== 'ranks');
+  $('admNote').textContent = { schools: '잘못 적은 학교 이름을 지워요. 지우면 로그인 화면의 버튼이 사라져요.', ranks: '잘못 올라간 순위 기록(실명 닉네임, 이상한 점수 등)을 지워요.', rooms: '잘못 만든 대국방을 지워요.' }[adm.tab];
+  $('admList').innerHTML = '<div class="empty">불러오는 중…</div>';
+  const row = (path, info, extra = '') => `<div class="adm"><div class="info">${info}</div><button class="btn red sm" data-del="${esc(path)}" ${extra}>삭제</button></div>`;
+  try {
+    let html = '';
+    if (adm.tab === 'schools') {
+      const s = await F.getDocs(F.query(F.collection(db, 'schools'), F.limit(300)));
+      html = s.docs.map(d => row('schools/' + d.id, `<b>${esc(d.data().name)}</b>`, `data-school="${esc(d.id)}"`)).join('');
+    } else if (adm.tab === 'ranks') {
+      const s = await F.getDocs(F.query(F.collection(db, adm.coll), F.limit(1000)));
+      html = s.docs.map(d => d.data()).sort((a, b) => (b.points ?? b.best ?? 0) - (a.points ?? a.best ?? 0))
+        .map(r => row(adm.coll + '/' + r.uid, `<b>${esc(r.name)}</b> <small>${esc(schoolOf(r))}</small><br><small>${adm.coll === 'ranks_tetris' ? `최고 ${Number(r.best)}점` : `${Number(r.wins)}승 ${Number(r.draws)}무 ${Number(r.losses)}패 · ${Number(r.points)}점`}</small>`)).join('');
+    } else {
+      const s = await F.getDocs(F.query(F.collection(db, ROOMS), F.orderBy('createdAt', 'desc'), F.limit(300)));
+      html = s.docs.map(d => { const r = d.data(); return row(ROOMS + '/' + d.id, `<b>${esc(r.title)}</b> <small>${esc(GAMES[r.game]?.name || r.game)} · ${leagueOf(r) === 'open' ? '학교 간' : esc(schoolOf(r))}</small><br><small>${esc(r.black?.name || '—')} vs ${esc(r.white?.name || '—')}</small>`); }).join('');
+    }
+    $('admList').innerHTML = html || '<div class="empty">지울 것이 없어요</div>';
+  } catch (e) { console.error(e); $('admList').innerHTML = '<div class="empty">불러오지 못했어요</div>'; }
+}
+/* 학교를 지울 때, 원하면 그 학교의 순위와 대국방도 함께 */
+async function removeSchoolData(name) {
+  for (const c of [...RANK_ALL, ROOMS]) {
+    const s = await F.getDocs(F.query(F.collection(db, c), F.where('school', '==', name), F.limit(500)));
+    for (const d of s.docs) await F.deleteDoc(d.ref);
+  }
+}
+$('admList').onclick = async e => {
+  const b = e.target.closest('button[data-del]'); if (!b || !adm) return;
+  const name = b.dataset.school;
+  if (!confirm(name ? `'${name}' 학교 버튼을 지울까요?` : '정말 지울까요? 되돌릴 수 없어요.')) return;
+  const withData = name && confirm(`'${name}'의 순위 기록과 대국방도 함께 지울까요?\n(취소를 누르면 학교 버튼만 지워요)`);
+  b.disabled = true;
+  try {
+    if (withData) await removeSchoolData(name);
+    const [coll, id] = b.dataset.del.split('/');
+    await F.deleteDoc(F.doc(db, coll, id));
+    toast('지웠어요');
+  } catch (err) { console.error(err); toast(err.code === 'permission-denied' ? '지울 권한이 없어요' : '지우지 못했어요'); }
+  loadAdmin();
+};
+$('admTab').onclick = e => { const v = e.target.dataset.v; if (v && adm) { adm.tab = v; loadAdmin(); } };
+$('admColl').onchange = e => { if (adm) { adm.coll = e.target.value; loadAdmin(); } };
+$('admRefresh').onclick = loadAdmin;
+$('admExit').onclick = async () => {
+  if (adm) { try { await adm.A.signOut(adm.auth); } catch (e) { console.error(e); } adm = null; }
+  $('admList').innerHTML = ''; show('scrLogin'); openSchools();
+};
 
 /* ================= 시작 ================= */
 if (me) { if (!me.guest) await setIdentity(); enterLobby(); } else { show('scrLogin'); openSchools(); }
