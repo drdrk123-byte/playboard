@@ -170,7 +170,7 @@
     <div style="display:flex;gap:8px;align-items:center">
       <span class="chip" id="meChip"></span>
       <button class="btn sm" id="btnRank">🏆 랭킹</button>
-      <button class="btn ghost sm" id="btnLogout">이름 바꾸기</button>
+      <button class="btn ghost sm" id="btnLogout">🚪 로그인 화면으로</button>
     </div>
   </header>
   <div class="banner hidden" id="guestBanner">👋 <b>손님으로 들어왔어요.</b> 게임은 모두 할 수 있지만 <b>랭킹에는 기록되지 않아요.</b>
@@ -1181,7 +1181,7 @@ $('btnLogin').onclick = async () => {
   await setIdentity(); enterLobby();
 };
 for (const id of ['inNick', 'inSchool']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
-$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls || ''; $('inNum').value = me.num || ''; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); openSchools(); };
+$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls || ''; $('inNum').value = me.num || ''; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); openSchools(); localStorage.removeItem('gb_me'); };   // 새로고침해도 로그인 화면에 머물러요
 
 /* ================= 로비 ================= */
 let unLobby = null;
