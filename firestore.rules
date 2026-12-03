@@ -14,6 +14,7 @@ service cloud.firestore {
                     && request.resource.data.moveCount == 0
                     && request.resource.data.white == null
                     && request.resource.data.createdBy == request.resource.data.black.uid
+                    && !('school2' in request.resource.data)
                     && request.resource.data.createdAt == request.time;
 
       allow update: if validRoom(request.resource.data)
@@ -34,6 +35,7 @@ service cloud.firestore {
       allow create: if rankWrite(coll, uid, request.resource.data, 0, 0, 0);
       allow update: if rankWrite(coll, uid, request.resource.data,
                                  resource.data.wins, resource.data.losses, resource.data.draws)
+                    && request.resource.data.school == resource.data.get('school', '용답초')
                     && (request.resource.data.roomId != resource.data.roomId || request.resource.data.round != resource.data.round)
                     && request.time > resource.data.updatedAt + duration.value(10, 's');
     }
@@ -44,12 +46,27 @@ service cloud.firestore {
       allow create: if validTetris(request.resource.data, uid);
       allow update: if validTetris(request.resource.data, uid)
                     && request.resource.data.best > resource.data.best
+                    && request.resource.data.school == resource.data.get('school', '용답초')
                     && request.time > resource.data.updatedAt + duration.value(10, 's');
     }
 
+    // 등록된 학교 이름: 한 번 만들면 앱에서는 고치거나 지울 수 없음 (장난 이름은 관리자가 콘솔에서 삭제)
+    match /schools/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'createdAt'])
+                    && request.resource.data.name == id && schoolName(id)
+                    && !id.matches('^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북|충청남|충북|충남|전라북|전라남|전북|전남|경상북|경상남|경북|경남|제주)(특별자치시|특별자치도|특별시|광역시|시|도)?[가-힣]{2,}초$')
+                    && request.resource.data.createdAt == request.time;
+    }
+
+    function schoolName(n) {
+      return n is string && n.matches('^[가-힣]{1,12}초$');
+    }
+
     function validTetris(d, uid) {
-      return d.keys().hasOnly(['uid', 'name', 'cls', 'best', 'lines', 'level', 'updatedAt'])
-          && d.keys().hasAll(['uid', 'name', 'cls', 'best', 'lines', 'level', 'updatedAt'])
+      return d.keys().hasOnly(['uid', 'name', 'cls', 'school', 'best', 'lines', 'level', 'updatedAt'])
+          && d.keys().hasAll(['uid', 'name', 'cls', 'school', 'best', 'lines', 'level', 'updatedAt'])
+          && schoolName(d.school)
           && d.uid == uid && uid.size() >= 8 && uid.size() <= 40
           && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 40
           && d.best is int && d.best > 0 && d.best <= 200000
@@ -59,12 +76,14 @@ service cloud.firestore {
     }
 
     function rankCollections() {
-      return ['ranks_omok', 'ranks_baduk', 'ranks_chess', 'ranks_janggi', 'ranks_alkkagi', 'ranks_itemkkagi'];
+      return ['ranks_omok', 'ranks_baduk', 'ranks_chess', 'ranks_janggi', 'ranks_alkkagi', 'ranks_itemkkagi',
+              'ranks_open_omok', 'ranks_open_baduk', 'ranks_open_chess', 'ranks_open_janggi', 'ranks_open_alkkagi', 'ranks_open_itemkkagi'];
     }
 
     function validRank(d, uid) {
-      return d.keys().hasOnly(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
-          && d.keys().hasAll(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
+      return d.keys().hasOnly(['uid', 'name', 'cls', 'school', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
+          && d.keys().hasAll(['uid', 'name', 'cls', 'school', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
+          && schoolName(d.school)
           && d.uid == uid && uid.size() <= 40
           && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 40
           && d.wins is int && d.losses is int && d.draws is int && d.wins >= 0 && d.losses >= 0 && d.draws >= 0
@@ -84,7 +103,9 @@ service cloud.firestore {
       let mine = room.black.uid == uid ? 'B' : 'W';
       let foe = room.black.uid == uid ? room.white : room.black;
       let field = room.winner == 'draw' ? 'draws' : (room.winner == mine ? 'wins' : 'losses');
-      return coll == 'ranks_' + room.game
+      let open = room.get('league', 'school') == 'open';
+      return coll == (open ? 'ranks_open_' : 'ranks_') + room.game
+          && (open ? d.school in [room.school, room.get('school2', '')] : d.school == room.get('school', '용답초'))
           && room.status == 'ended' && room.get('round', 0) == d.round
           && room.white != null && (room.black.uid == uid || room.white.uid == uid) && foe.uid != uid
           && room.winner in ['B', 'W', 'draw']
@@ -102,7 +123,7 @@ service cloud.firestore {
 
     // 나중에 추가된 항목: 예전에 만든 방에는 없을 수 있음
     function optionalKeys() {
-      return ['timeLimit', 'timeLeft', 'turnAt', 'rule33', 'mats', 'surface', 'round', 'items'];
+      return ['timeLimit', 'timeLeft', 'turnAt', 'rule33', 'mats', 'surface', 'round', 'items', 'school', 'league', 'school2'];
     }
 
     function validOptions(d) {
@@ -113,6 +134,10 @@ service cloud.firestore {
           && (!('items' in d) || (d.items is map && d.items.keys().hasOnly(['B', 'W'])
                                   && d.items.B is string && d.items.B.matches('^[phsx]{0,9}$')
                                   && d.items.W is string && d.items.W.matches('^[phsx]{0,9}$')))
+          && (!('school' in d) || schoolName(d.school))
+          && (!('league' in d) || d.league in ['school', 'open'])
+          && (!('school2' in d) || schoolName(d.school2))
+          && (d.get('league', 'school') != 'open' || 'school' in d)
           && d.get('round', 0) is int && d.get('round', 0) >= 0 && d.get('round', 0) < 100000
           && d.get('timeLeft', {}) is map && d.get('timeLeft', {}).keys().hasOnly(['B', 'W'])
           && (d.get('turnAt', null) == null || d.get('turnAt', null) is timestamp);
@@ -168,12 +193,15 @@ service cloud.firestore {
           && d.get('timeLimit', 0) == old.get('timeLimit', 0)
           && d.get('rule33', false) == old.get('rule33', false)
           && d.get('surface', 'n') == old.get('surface', 'n')
+          && d.get('school', '') == old.get('school', '')
+          && d.get('league', 'school') == old.get('league', 'school')
           && d.title == old.title && d.createdBy == old.createdBy && d.createdAt == old.createdAt;
     }
 
     // 착수·패스·기권·장기 차림: 자리는 그대로, 끝난 대국은 수정 불가
     function isPlay(d, old) {
       return d.black == old.black && d.white == old.white
+          && d.get('school2', '') == old.get('school2', '')
           && d.moveCount in [old.moveCount, old.moveCount + 1]
           && (d.get('mats', 'nn') == old.get('mats', 'nn') || (old.moveCount == 0 && d.moveCount == 0))   // 알 재질은 첫 수 전에만
           && ((old.status == 'waiting' && d.status == 'waiting' && d.moveCount == 0)
@@ -184,13 +212,15 @@ service cloud.firestore {
     function isJoin(d, old) {
       return old.status == 'waiting' && old.white == null && d.status == 'playing'
           && d.white != null && d.white.uid != d.black.uid
-          && d.diff(old).affectedKeys().hasOnly(['white', 'status', 'updatedAt']);
+          && d.diff(old).affectedKeys().hasOnly(['white', 'status', 'updatedAt', 'school2'])
+          && (d.get('league', 'school') == 'open' ? ('school2' in d && d.school2 != d.school) : !('school2' in d));
     }
 
     // 다시 하기: 끝난 대국만, 자리를 맞바꿔 처음부터
     function isRematch(d, old) {
       return old.status == 'ended' && d.status == 'playing'
           && d.black == old.white && d.white == old.black
+          && d.get('school2', '') == old.get('school2', '')
           && d.moveCount == 0 && d.turn == 'B';
     }
   }

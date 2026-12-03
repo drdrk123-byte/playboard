@@ -121,6 +121,11 @@
   .tet-ctrl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;max-width:520px;margin:14px auto 0}
   .tet-ctrl button{padding:18px 4px;border-radius:16px;background:#fff;border:3px solid var(--line);box-shadow:0 4px 0 var(--line);font-size:18px;font-weight:900;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
   .tet-ctrl button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+  .schools{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto;padding:2px}
+  .schools button{padding:10px 14px;border-radius:12px;border:2px solid var(--line);background:#fff;font-weight:800;font-size:16px;color:var(--ink)}
+  .schools button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+  #rkScope{flex-wrap:wrap}
+  #rkScope button{flex:1 1 40%}
   .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
   .promo button{padding:12px 4px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
@@ -142,6 +147,11 @@
     <div class="big">♟️</div>
     <h1>우리반 보드게임</h1>
     <p>오목·바둑·체스·장기·알까기·테트리스<br>반·번호·닉네임을 입력해요 🙂<br><small style="color:var(--sub)">같은 반·번호면 닉네임을 바꿔도 같은 친구로 랭킹이 이어져요</small></p>
+    <div class="field"><label>학교</label>
+      <div class="schools" id="schoolList"></div>
+      <input id="inSchool" class="hidden" style="margin-top:8px" placeholder="학교 이름만 (예: 한빛초)" maxlength="16" />
+      <div class="help hidden" id="schoolHint" style="margin-top:6px"><b>지역 이름은 빼고</b> 써 주세요. 서울용답초 ❌ · 용답초 ⭕</div>
+    </div>
     <div class="row">
       <div class="field" style="flex:1"><label>반</label><input id="inCls" placeholder="예) 5-2" maxlength="6" /></div>
       <div class="field" style="flex:1"><label>번호</label><input id="inNum" type="number" min="1" max="40" placeholder="예) 7" /></div>
@@ -169,6 +179,8 @@
     ⚙️ <b>아직 Firebase가 연결되지 않았어요.</b> 지금은 <b>한 기기에서 둘이 하기</b>만 할 수 있어요.<br>
     index.html 안의 <code>firebaseConfig</code>를 채우면 친구들과 온라인 대전이 돼요.
   </div>
+  <div class="seg" id="segLeague" style="margin-bottom:6px"><button data-v="school">🏫 학교 안 배틀</button><button data-v="open">🌍 학교 간 배틀</button></div>
+  <div class="help" id="leagueHelp" style="margin:0 0 14px"></div>
   <div class="make">
     <button data-make="omok"><span class="e">🟠</span>오목 방 만들기<small>15×15 · 다섯 줄 먼저!</small></button>
     <button data-make="baduk"><span class="e">🪨</span>바둑 방 만들기<small>9×9 · 13×13 · 19×19</small></button>
@@ -259,9 +271,9 @@
 <!-- 랭킹 -->
 <div class="modal hidden" id="mdRank">
   <div class="card">
-    <h3>🏆 랭킹</h3>
+    <h3 id="rkTitle">🏆 랭킹</h3>
     <div class="seg" id="rkGame"></div>
-    <div class="seg" id="rkScope" style="margin-top:8px"><button data-v="all">전체</button><button data-v="cls">우리 반</button></div>
+    <div class="seg" id="rkScope" style="margin-top:8px"><button data-v="all">우리 학교</button><button data-v="cls">우리 반</button><button data-v="open">🌍 학교 간</button><button data-v="schools">🏆 학교 대항</button></div>
     <div class="rklist" id="rkList"></div>
     <div class="help" style="margin:0 0 12px">승 3점 · 무 1점 · 패 0점. 너무 일찍 끝난 판(기권·시간 초과)은 기록하지 않아요. 테트리스는 최고 점수로 겨뤄요.</div>
     <div class="row"><button class="btn ghost" style="flex:1" id="rkRefresh">새로고침</button><button class="btn" style="flex:1" id="rkClose">닫기</button></div>
@@ -909,9 +921,35 @@ function rankResult(room, color) {
 function rankNext(old, result, info) {
   const r = { wins: old?.wins ?? 0, losses: old?.losses ?? 0, draws: old?.draws ?? 0 };
   r[{ win: 'wins', loss: 'losses', draw: 'draws' }[result]]++;
-  return { uid: info.uid, name: info.name, cls: info.cls, ...r, points: r.wins * 3 + r.draws, roomId: info.roomId, round: info.round };
+  return { uid: info.uid, name: info.name, cls: info.cls, school: info.school || HOME_SCHOOL, ...r, points: r.wins * 3 + r.draws, roomId: info.roomId, round: info.round };
 }
 const sortRank = list => [...list].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses || String(a.name).localeCompare(String(b.name)));
+
+/* ---------- 학교 ---------- */
+const HOME_SCHOOL = '용답초';
+/* 지역 이름이 앞에 붙은 이름 (예: 서울용답초). '경기초', '부산진초'처럼 지역명이 곧 학교 이름인 경우는 아니에요 */
+const REGION_PREFIX = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청북|충청남|충북|충남|전라북|전라남|전북|전남|경상북|경상남|경북|경남|제주)(특별자치시|특별자치도|특별시|광역시|시|도)?[가-힣]{2,}초$/;
+const hasRegion = n => REGION_PREFIX.test(n);
+/* '용답초등학교', '용답 초', '용답' 은 모두 '용답초' */
+function normSchool(s) {
+  let n = String(s || '').replace(/\s+/g, '').replace(/(초등학교|초등|초교)$/, '초');
+  if (n && !n.endsWith('초')) n += '초';
+  return n;
+}
+const isSchoolName = n => /^[가-힣]{1,12}초$/.test(n) && !hasRegion(n);
+/* 대국 서버: 'school' 학교 안 배틀, 'open' 학교 간 배틀 */
+const leagueOf = x => x?.league === 'open' ? 'open' : 'school';
+const rankName = (game, league) => 'ranks_' + (league === 'open' && game !== 'tetris' ? 'open_' : '') + game;
+/* 학교 대항: 학교별로 점수(테트리스는 최고 점수)를 모아요 */
+function schoolTotals(rows, tetris) {
+  const map = new Map();
+  for (const r of rows) {
+    const s = schoolOf(r), t = map.get(s) || { school: s, players: 0, wins: 0, points: 0, best: 0 };
+    t.players++; t.wins += r.wins || 0; t.points += r.points || 0; t.best = Math.max(t.best, r.best || 0); map.set(s, t);
+  }
+  return [...map.values()].sort((a, b) => tetris ? b.best - a.best : b.points - a.points || b.wins - a.wins || a.school.localeCompare(b.school, 'ko'));
+}
+const schoolOf = x => x?.school || HOME_SCHOOL;                  // 학교 정보가 없는 예전 데이터는 용답초
 
 /* ---------- 테트리스 (혼자서) ---------- */
 const TET_W = 10, TET_H = 20;
@@ -1032,6 +1070,7 @@ function ruleText(r) {
   return parts.join(' · ');
 }
 const myName = () => me.nick;   // 방에는 닉네임만 저장해요 (반·번호는 저장하지 않아요)
+const seatName = lg => lg === 'open' ? `${me.nick} · ${schoolOf(me)}` : me.nick;   // 학교 간 배틀에서는 학교도 보여 줘요
 
 /* 반·번호는 개인정보라 그대로 저장하지 않고, 같은 반·번호면 항상 같은 '고유 번호(uid 모양)'로 바꿔서 써요.
    같은 반·번호면 다른 기기에서도 같은 학생으로 보고, 닉네임을 바꿔도 랭킹이 이어져요.
@@ -1052,8 +1091,9 @@ async function hashHex(text) {
   return out;
 }
 async function setIdentity() {
-  UID = (await hashHex(`student|${normClass(me.cls)}|${parseInt(me.num, 10)}`)).slice(0, 32);
-  CLASS_ID = (await hashHex(`class|${normClass(me.cls)}`)).slice(0, 32);
+  const at = schoolOf(me) === HOME_SCHOOL ? '' : schoolOf(me) + '|';
+  UID = (await hashHex(`student|${at}${normClass(me.cls)}|${parseInt(me.num, 10)}`)).slice(0, 32);
+  CLASS_ID = (await hashHex(`class|${at}${normClass(me.cls)}`)).slice(0, 32);
 }
 const gameLabel = (game, size) => GAMES[game].name + (game === 'baduk' ? ` ${size}×${size}` : isAK(game) ? ` (돌 ${size}개)` : '');
 
@@ -1069,15 +1109,61 @@ if (firebaseConfig.apiKey) {
 }
 
 /* ================= 입장 ================= */
+let league = localStorage.getItem('gb_league') === 'open' ? 'open' : 'school';
+function showLeague() {
+  segSet('segLeague', league);
+  $('leagueHelp').textContent = league === 'open'
+    ? '모든 학교가 함께 쓰는 서버예요. 다른 학교 친구와 대결하고, 학교 간 랭킹에 기록돼요.'
+    : `${schoolOf(me)} 친구들끼리 대결하는 서버예요. 우리 학교 랭킹에 기록돼요.`;
+}
+$('segLeague').onclick = e => { const v = e.target.dataset.v; if (!v) return; league = v; localStorage.setItem('gb_league', v); showLeague(); sweepRooms(); };
 function enterLobby() {
-  $('meChip').textContent = '🙋 ' + me.nick + (me.guest ? ' (손님)' : '');
+  showLeague();
+  $('meChip').textContent = `🏫 ${schoolOf(me)} · ${me.nick}` + (me.guest ? ' (손님)' : '');
   $('guestBanner').classList.toggle('hidden', !me.guest);
   show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db); watchLobby();
 }
+/* ---- 학교 고르기: 용답초 + 지금까지 등록된 학교 + 새 학교 직접 쓰기 ---- */
+let schools = [], pickSchool = HOME_SCHOOL, addingSchool = false;
+function renderSchools() {
+  const list = [HOME_SCHOOL, ...schools.filter(n => n !== HOME_SCHOOL)];
+  if (!list.includes(pickSchool)) list.push(pickSchool);
+  $('schoolList').innerHTML = list.map(n => `<button type="button" data-school="${esc(n)}" class="${!addingSchool && n === pickSchool ? 'on' : ''}">${n === HOME_SCHOOL ? '🏫 ' : ''}${esc(n)}</button>`).join('')
+    + `<button type="button" data-add="1" class="${addingSchool ? 'on' : ''}">➕ 다른 학교</button>`;
+  $('inSchool').classList.toggle('hidden', !addingSchool); $('schoolHint').classList.toggle('hidden', !addingSchool);
+}
+async function openSchools() {
+  pickSchool = me ? schoolOf(me) : HOME_SCHOOL; addingSchool = false; $('inSchool').value = ''; renderSchools();
+  if (!db) return;
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'schools'), F.limit(300)));
+    schools = snap.docs.map(d => d.data().name).filter(isSchoolName).sort((a, b) => a.localeCompare(b, 'ko'));
+    renderSchools();
+  } catch (e) { console.error(e); }
+}
+$('schoolList').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  addingSchool = !!b.dataset.add; if (!addingSchool) pickSchool = b.dataset.school;
+  renderSchools(); if (addingSchool) $('inSchool').focus();
+};
+function chosenSchool() {
+  if (!addingSchool) return pickSchool;
+  const n = normSchool($('inSchool').value);
+  if (hasRegion(n)) { toast('지역 이름은 빼고 학교 이름만 써 주세요 (서울용답초 ❌ → 용답초 ⭕)'); return null; }
+  if (!isSchoolName(n)) { toast('초등학교 이름을 한글로 써 주세요 (예: 한빛초)'); return null; }
+  return n;
+}
+/* 처음 입장한 학교는 등록해서 다음부터 버튼으로 보여요 (이미 있으면 그대로) */
+async function registerSchool(name) {
+  if (!db || name === HOME_SCHOOL || schools.includes(name)) return;
+  try { await F.setDoc(F.doc(db, 'schools', name), { name, createdAt: F.serverTimestamp() }); } catch (e) { console.error(e); }
+  schools.push(name);
+}
 /* 로그인 없이: 반·번호를 받지 않고, 랭킹에는 기록하지 않아요 */
 $('btnGuest').onclick = () => {
+  const school = chosenSchool(); if (!school) return;
   const nick = $('inNick').value.trim() || '손님' + Math.floor(100 + Math.random() * 900);
-  me = { guest: true, nick }; localStorage.setItem('gb_me', JSON.stringify(me));
+  me = { guest: true, nick, school }; localStorage.setItem('gb_me', JSON.stringify(me));
   UID = GUEST_UID; CLASS_ID = null; enterLobby();
 };
 $('btnGoLogin').onclick = () => $('btnLogout').click();
@@ -1088,12 +1174,14 @@ function readLoginForm() {
   return { cls, num, nick };
 }
 $('btnLogin').onclick = async () => {
+  const school = chosenSchool(); if (!school) return;
   const form = readLoginForm(); if (!form) return;
-  me = form; localStorage.setItem('gb_me', JSON.stringify(me));
+  await registerSchool(school);
+  me = { ...form, school }; localStorage.setItem('gb_me', JSON.stringify(me));
   await setIdentity(); enterLobby();
 };
-$('inNick').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
-$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls || ''; $('inNum').value = me.num || ''; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); };
+for (const id of ['inNick', 'inSchool']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls || ''; $('inNum').value = me.num || ''; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); openSchools(); };
 
 /* ================= 로비 ================= */
 let unLobby = null;
@@ -1107,23 +1195,24 @@ function sweepRooms() {
     if (isRoomExpired(data.status, millis(data.updatedAt), now)) F.deleteDoc(d.ref).catch(e => console.error('방 정리 실패', e));
     else keep.push({ id: d.id, ...data });
   }
-  renderRooms(keep.filter(r => GAMES[r.game]).map(r => ({ ...r, old: now - (r.updatedAt?.toMillis?.() ?? now) >= ROOM_TTL_H * 3600e3 })));
+  renderRooms(keep.filter(r => GAMES[r.game] && leagueOf(r) === league && (league === 'open' || schoolOf(r) === schoolOf(me))).map(r => ({ ...r, old: now - (r.updatedAt?.toMillis?.() ?? now) >= ROOM_TTL_H * 3600e3 })));
 }
 function watchLobby() {
   stopLobby();
   if (!db) { renderRooms([]); return; }
-  const q = F.query(F.collection(db, ROOMS), F.orderBy('createdAt', 'desc'), F.limit(60));
+  const q = F.query(F.collection(db, ROOMS), F.orderBy('createdAt', 'desc'), F.limit(200));
   unLobby = F.onSnapshot(q, snap => { lobbyDocs = snap.docs; sweepRooms(); }, e => { console.error(e); toast('방 목록을 불러오지 못했어요 (Firestore 규칙 확인)'); });
   lobbyTimer = setInterval(sweepRooms, 60000);
 }
 function roomCard(r) {
   const st = r.status === 'waiting' ? ['b-wait','참가 가능'] : r.status === 'playing' ? ['b-play','대국 중'] : ['b-end','끝남'];
   const mine = r.black?.uid === UID || r.white?.uid === UID;
-  const canJoin = r.status === 'waiting' && !r.white && !mine;
+  const sameSchool = leagueOf(r) === 'open' && schoolOf(r) === schoolOf(me);   // 학교 간 방은 다른 학교만 참가
+  const canJoin = r.status === 'waiting' && !r.white && !mine && !sameSchool;
   const g = GAMES[r.game];
   return `<div class="room">
     <div class="t">${g.icon} ${esc(r.title)} <span class="badge ${st[0]}">${st[1]}</span></div>
-    <div class="p">${esc(gameLabel(r.game, r.size))}${ruleText(r) ? ' · ' + esc(ruleText(r)) : ''}<br>${g.side.B} ${esc(r.black?.name || '—')}<br>${g.side.W} ${esc(r.white?.name || '기다리는 중…')}</div>
+    <div class="p">${esc(gameLabel(r.game, r.size))}${ruleText(r) ? ' · ' + esc(ruleText(r)) : ''}<br>${g.side.B} ${esc(r.black?.name || '—')}<br>${g.side.W} ${esc(r.white?.name || (sameSchool ? '다른 학교 친구를 기다리는 중…' : '기다리는 중…'))}</div>
     <div class="acts">
       ${mine ? `<button class="btn sm" data-open="${esc(r.id)}">▶ 내 대국으로</button>`
         : canJoin ? `<button class="btn green sm" data-join="${esc(r.id)}">✋ 참가</button><button class="btn ghost sm" data-open="${esc(r.id)}">👀 관전</button>`
@@ -1165,7 +1254,7 @@ function openMake(kind) {
   if (kind !== 'local' && !db) return toast('Firebase 연결 전이라 온라인 방은 못 만들어요. "한 기기에서 둘이"를 눌러 보세요');
   mk.mode = kind === 'local' ? 'local' : 'online';
   if (kind !== 'local') mk.game = kind;
-  $('mdTitle').textContent = mk.mode === 'local' ? '🤝 한 기기에서 둘이 하기' : `🏠 ${GAMES[mk.game].name} 방 만들기`;
+  $('mdTitle').textContent = mk.mode === 'local' ? '🤝 한 기기에서 둘이 하기' : `${league === 'open' ? '🌍 학교 간' : '🏫 학교 안'} ${GAMES[mk.game].name} 방 만들기`;
   $('fGame').classList.toggle('hidden', mk.mode === 'online');
   $('fTitle').classList.toggle('hidden', mk.mode === 'local');
   $('fLocalNames').classList.toggle('hidden', mk.mode === 'online');
@@ -1193,7 +1282,7 @@ $('mdOk').onclick = async () => {
   try {
     const ref = await F.addDoc(F.collection(db, ROOMS), {
       ...newState(game, size, opts), turnAt: null, status: 'waiting', title: $('inTitle').value.trim() || '이름 없는 방',
-      black: { uid: UID, name: myName() }, white: null, createdBy: UID,
+      black: { uid: UID, name: seatName(league) }, white: null, createdBy: UID, school: schoolOf(me), league,
       createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() });
     openOnline(ref.id);
   } catch (e) { console.error(e); toast('방을 만들지 못했어요: ' + e.message); }
@@ -1247,7 +1336,9 @@ async function joinRoom(id) {
       const d = s.data();
       if (d.white || d.status !== 'waiting') throw new Error('이미 다른 친구가 참가했어요');
       if (d.black?.uid === UID) return;
-      tx.update(ref, { white: { uid: UID, name: myName() }, status: 'playing', updatedAt: F.serverTimestamp() });
+      const open = leagueOf(d) === 'open';
+      if (open && schoolOf(d) === schoolOf(me)) throw new Error('학교 간 배틀은 다른 학교 친구만 참가할 수 있어요');
+      tx.update(ref, { white: { uid: UID, name: seatName(leagueOf(d)) }, status: 'playing', updatedAt: F.serverTimestamp(), ...(open ? { school2: schoolOf(me) } : {}) });
     });
     return true;
   } catch (e) { toast(e.message); return false; }
@@ -1881,7 +1972,6 @@ $('optNames').checked = localStorage.getItem('gb_names') !== '0';
 $('optNames').onchange = e => { localStorage.setItem('gb_names', e.target.checked ? '1' : '0'); draw(); };
 
 /* ================= 랭킹 ================= */
-const rankCollection = game => 'ranks_' + game;
 const rankedKeys = new Set(JSON.parse(localStorage.getItem('gb_ranked') || '[]'));
 let rankBusy = false; const rankTries = {}, guestHinted = new Set();
 async function recordRank() {
@@ -1896,12 +1986,12 @@ async function recordRank() {
   rankTries[key] = (rankTries[key] ?? 0) + 1; rankBusy = true;
   const game = G.game;
   try {
-    const ref = F.doc(db, rankCollection(game), UID);
+    const ref = F.doc(db, rankName(game, leagueOf(G)), UID);
     let wrote = false;
     await F.runTransaction(db, async tx => {
       const s = await tx.get(ref), old = s.exists() ? s.data() : null;
       if (old?.roomId === roomId && old?.round === round) return;      // 이미 기록된 판
-      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: CLASS_ID, roomId, round }), updatedAt: F.serverTimestamp() });
+      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: CLASS_ID, school: schoolOf(me), roomId, round }), updatedAt: F.serverTimestamp() });
       wrote = true;
     });
     rankedKeys.add(key); localStorage.setItem('gb_ranked', JSON.stringify([...rankedKeys].slice(-60)));
@@ -1917,9 +2007,12 @@ async function recordRank() {
 const rk = { game: 'omok', scope: 'all', rows: null };
 async function loadRank() {
   segSet('rkGame', rk.game); segSet('rkScope', rk.scope);
+  const across = rk.scope === 'open' || rk.scope === 'schools';
+  $('rkTitle').textContent = rk.scope === 'open' ? '🌍 학교 간 랭킹' : rk.scope === 'schools' ? '🏆 학교 대항' : `🏆 ${schoolOf(me)} 랭킹`;
   $('rkList').innerHTML = '<div class="empty">불러오는 중…</div>';
   try {
-    const snap = await F.getDocs(F.query(F.collection(db, rankCollection(rk.game)), F.orderBy(rk.game === 'tetris' ? 'best' : 'points', 'desc'), F.limit(100)));
+    const col = F.collection(db, rankName(rk.game, across ? 'open' : 'school'));
+    const snap = await F.getDocs(across ? F.query(col, F.limit(2000)) : F.query(col, F.where('school', '==', schoolOf(me)), F.limit(1000)));   // 순서는 받아서 정해요
     rk.rows = snap.docs.map(d => d.data());
   } catch (e) { console.error(e); rk.rows = null; $('rkList').innerHTML = '<div class="empty">랭킹을 불러오지 못했어요</div>'; return; }
   renderRank();
@@ -1927,25 +2020,34 @@ async function loadRank() {
 function renderRank() {
   if (!rk.rows) return;
   const medal = i => ['🥇', '🥈', '🥉'][i] || i + 1;
+  const tag = r => rk.scope === 'open' ? `${esc(r.name)} <small style="color:var(--sub)">${esc(schoolOf(r))}</small>` : esc(r.name);
+  if (rk.scope === 'schools') {
+    const tetris = rk.game === 'tetris', list = schoolTotals(rk.rows, tetris);
+    $('rkList').innerHTML = list.length ? `<table class="rk"><tr><th>순위</th><th>학교</th><th>참여 · ${tetris ? '' : '승'}</th><th style="text-align:right">${tetris ? '학교 최고 점수' : '합계 점수'}</th></tr>${
+      list.slice(0, 30).map((s, i) => `<tr class="${s.school === schoolOf(me) ? 'me' : ''}"><td class="n">${medal(i)}</td><td>${esc(s.school)}</td><td>${s.players}명${tetris ? '' : ` · ${s.wins}승`}</td><td class="p">${tetris ? s.best : s.points}</td></tr>`).join('')}</table>`
+      : '<div class="empty">아직 학교 대항 기록이 없어요. 🌍 학교 간 배틀에 도전해 보세요!</div>';
+    return;
+  }
   if (rk.game === 'tetris') {
-    const list = rk.rows.filter(r => rk.scope === 'all' || r.cls === CLASS_ID).sort((a, b) => b.best - a.best || b.lines - a.lines).slice(0, 30);
+    const list = rk.rows.filter(r => rk.scope !== 'cls' || r.cls === CLASS_ID).sort((a, b) => b.best - a.best || b.lines - a.lines).slice(0, 30);
     $('rkList').innerHTML = list.length ? `<table class="rk"><tr><th>순위</th><th>이름</th><th>줄 · 레벨</th><th style="text-align:right">최고 점수</th></tr>${
-      list.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${medal(i)}</td><td>${esc(r.name)}</td><td>${Number(r.lines)}줄 · ${Number(r.level)}</td><td class="p">${Number(r.best)}</td></tr>`).join('')}</table>`
+      list.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${medal(i)}</td><td>${tag(r)}</td><td>${Number(r.lines)}줄 · ${Number(r.level)}</td><td class="p">${Number(r.best)}</td></tr>`).join('')}</table>`
       : '<div class="empty">아직 기록이 없어요. 테트리스에 도전해 보세요! 🧱</div>';
     return;
   }
-  const rows = sortRank(rk.rows.filter(r => rk.scope === 'all' || r.cls === CLASS_ID)).slice(0, 30);
+  const rows = sortRank(rk.rows.filter(r => rk.scope !== 'cls' || r.cls === CLASS_ID)).slice(0, 30);
   $('rkList').innerHTML = rows.length ? `<table class="rk"><tr><th>순위</th><th>이름</th><th>승-무-패</th><th style="text-align:right">점수</th></tr>${
-    rows.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(r.name)}</td><td>${r.wins}-${r.draws}-${r.losses}</td><td class="p">${r.points}</td></tr>`).join('')}</table>`
+    rows.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${medal(i)}</td><td>${tag(r)}</td><td>${r.wins}-${r.draws}-${r.losses}</td><td class="p">${r.points}</td></tr>`).join('')}</table>`
     : '<div class="empty">아직 기록이 없어요. 대국을 하고 첫 번째 주인공이 되어 보세요! 🎈</div>';
 }
 $('btnRank').onclick = () => {
   if (!db) return toast('Firebase 연결 후에 랭킹을 볼 수 있어요');
   $('rkGame').innerHTML = [...RANK_GAMES, 'tetris'].map(g => `<button data-v="${g}">${GAMES[g]?.name || '테트리스'}</button>`).join('');
+  rk.scope = league === 'open' ? 'open' : 'all';
   $('mdRank').classList.remove('hidden'); loadRank();
 };
 $('rkGame').onclick = e => { const v = e.target.dataset.v; if (v) { rk.game = v; loadRank(); } };
-$('rkScope').onclick = e => { const v = e.target.dataset.v; if (v) { rk.scope = v; segSet('rkScope', v); renderRank(); } };
+$('rkScope').onclick = e => { const v = e.target.dataset.v; if (v) { rk.scope = v; loadRank(); } };
 $('rkRefresh').onclick = loadRank;
 $('rkClose').onclick = () => $('mdRank').classList.add('hidden');
 
@@ -2076,7 +2178,7 @@ async function recordTetris(score, lines, level) {
   const send = () => F.runTransaction(db, async tx => {
     const snap = await tx.get(ref), old = snap.exists() ? snap.data() : null;
     if (old && old.best >= best) return old.best;
-    tx.set(ref, { uid: UID, name: me.nick, cls: CLASS_ID, best, lines, level: Math.min(level, 60), updatedAt: F.serverTimestamp() });
+    tx.set(ref, { uid: UID, name: me.nick, cls: CLASS_ID, school: schoolOf(me), best, lines, level: Math.min(level, 60), updatedAt: F.serverTimestamp() });
     return null;
   });
   const done = kept => say(kept === null ? '🏆 최고 기록을 랭킹에 올렸어요!' : `랭킹의 내 최고 기록은 ${kept}점이에요`);
@@ -2107,7 +2209,7 @@ window.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) tetPauseSet(true); });
 
 /* ================= 시작 ================= */
-if (me) { if (!me.guest) await setIdentity(); enterLobby(); } else show('scrLogin');
+if (me) { if (!me.guest) await setIdentity(); enterLobby(); } else { show('scrLogin'); openSchools(); }
 </script>
 </body>
 </html>
