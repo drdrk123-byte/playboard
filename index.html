@@ -39,7 +39,7 @@
   .field{margin-bottom:12px;text-align:left}
   .field label{display:block;font-weight:800;margin-bottom:6px;font-size:15px}
   .banner{background:#fff1d6;border:2px dashed var(--pri2);border-radius:16px;padding:12px 16px;margin-bottom:16px;font-size:15px;line-height:1.5}
-  .make{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+  .make{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
   .make button{padding:20px 12px;border-radius:20px;font-size:19px;font-weight:900;color:var(--ink);background:#fff;border:3px solid var(--line);box-shadow:0 5px 0 var(--line);line-height:1.35}
   .make button:active{transform:translateY(3px);box-shadow:0 2px 0 var(--line)}
   .make button .e{font-size:38px;display:block;margin-bottom:4px}
@@ -101,6 +101,13 @@
   .modal h3{font-size:23px;margin-bottom:14px}
   .seg{display:flex;gap:8px}
   .seg button{flex:1;padding:12px 6px;border-radius:12px;background:#fff;border:2px solid var(--line);font-size:16px;font-weight:800;color:var(--ink)}
+  #segGame,#rkGame{flex-wrap:wrap}
+  #segGame button,#rkGame button{flex:1 1 28%}
+  .itembar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+  .itembar button{padding:8px 12px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:15px;color:var(--ink)}
+  .itembar button.on{border-color:var(--pri);background:#fff1e4}
+  .itembar button:disabled{opacity:.4;cursor:default}
+  .itemnote{text-align:center;font-size:14px;color:var(--sub);margin-top:6px;line-height:1.5}
   .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
   .promo button{padding:12px 4px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
@@ -121,13 +128,16 @@
   <div class="card login">
     <div class="big">♟️</div>
     <h1>우리반 보드게임</h1>
-    <p>오목·바둑·체스·장기·알까기<br>반·번호·닉네임만 입력하고 들어가요 🙂</p>
+    <p>오목·바둑·체스·장기·알까기<br>반·번호·닉네임을 입력해요 🙂</p>
     <div class="row">
       <div class="field" style="flex:1"><label>반</label><input id="inCls" placeholder="예) 5-2" maxlength="6" /></div>
       <div class="field" style="flex:1"><label>번호</label><input id="inNum" type="number" min="1" max="40" placeholder="예) 7" /></div>
     </div>
     <div class="field"><label>닉네임</label><input id="inNick" placeholder="예) 바둑왕" maxlength="8" /></div>
-    <button class="btn" style="width:100%;margin-top:6px" id="btnLogin">입장하기 🚀</button>
+    <button class="btn blue" style="width:100%;margin-top:6px" id="btnGoogle">🔐 Google로 로그인하고 입장</button>
+    <div class="help" id="loginHint" style="margin:8px 0">Google로 로그인하면 <b>랭킹에 기록</b>되고, 다른 기기에서도 같은 기록을 이어 가요.</div>
+    <button class="btn ghost" style="width:100%;margin-top:4px" id="btnLogin">로그인 없이 입장 (랭킹 기록 안 됨)</button>
+    <button class="btn ghost sm hidden" style="margin-top:12px" id="btnSignOut">Google 로그아웃</button>
   </div>
 </section>
 
@@ -141,6 +151,8 @@
       <button class="btn ghost sm" id="btnLogout">이름 바꾸기</button>
     </div>
   </header>
+  <div class="banner hidden" id="guestBanner">🔐 <b>로그인 없이 입장했어요.</b> 대국은 할 수 있지만 <b>랭킹에는 기록되지 않아요.</b>
+    <button class="btn blue sm" style="margin-left:8px" id="btnGoLogin">Google로 로그인</button></div>
   <div class="banner hidden" id="cfgBanner">
     ⚙️ <b>아직 Firebase가 연결되지 않았어요.</b> 지금은 <b>한 기기에서 둘이 하기</b>만 할 수 있어요.<br>
     index.html 안의 <code>firebaseConfig</code>를 채우면 친구들과 온라인 대전이 돼요.
@@ -151,6 +163,7 @@
     <button data-make="chess"><span class="e">♞</span>체스 방 만들기<small>체크메이트하면 승리!</small></button>
     <button data-make="janggi"><span class="e">🐘</span>장기 방 만들기<small>외통수면 승리!</small></button>
     <button data-make="alkkagi"><span class="e">🎯</span>알까기 방 만들기<small>튕겨서 상대 돌 떨어뜨리기!</small></button>
+    <button data-make="itemkkagi"><span class="e">🎁</span>아이템 알까기 방 만들기<small>아이템으로 한 방 역전!</small></button>
     <button data-make="local"><span class="e">🤝</span>한 기기에서 둘이<small>태블릿 하나로 번갈아 두기</small></button>
   </div>
   <div class="sec-title"><span>🏠 열린 방</span><span class="chip" id="roomCount">0개</span></div>
@@ -170,6 +183,8 @@
   </div>
   <div class="status" id="gStatus"></div>
   <div class="boardwrap" id="boardWrap"><canvas id="cv"></canvas></div>
+  <div class="itembar hidden" id="itemBar"></div>
+  <div class="itemnote hidden" id="itemNote"></div>
   <div class="pinfo hidden" id="pieceInfo" aria-live="polite"></div>
   <div class="forms hidden" id="forms"></div>
   <div class="ctrl">
@@ -191,7 +206,7 @@
   <div class="card">
     <h3 id="mdTitle">방 만들기</h3>
     <div class="field" id="fGame"><label>게임</label>
-      <div class="seg" id="segGame"><button data-v="omok">오목</button><button data-v="baduk">바둑</button><button data-v="chess">체스</button><button data-v="janggi">장기</button><button data-v="alkkagi">알까기</button></div>
+      <div class="seg" id="segGame"><button data-v="omok">오목</button><button data-v="baduk">바둑</button><button data-v="chess">체스</button><button data-v="janggi">장기</button><button data-v="alkkagi">알까기</button><button data-v="itemkkagi">아이템 알까기</button></div>
     </div>
     <div class="field" id="fSize"><label>바둑판 크기</label>
       <div class="seg" id="segSize"><button data-v="9">9×9 (입문)</button><button data-v="13">13×13</button><button data-v="19">19×19</button></div>
@@ -269,11 +284,13 @@ const GAMES = {
   baduk:  { name: '바둑', icon: '🪨', side: { B: '⚫ 흑', W: '⚪ 백' }, plain: { B: '흑', W: '백' } },
   chess:  { name: '체스', icon: '♞', side: { B: '⚪ 백', W: '⚫ 흑' }, plain: { B: '백', W: '흑' } },
   janggi: { name: '장기', icon: '🐘', side: { B: '🟢 초', W: '🔴 한' }, plain: { B: '초', W: '한' } },
-  alkkagi: { name: '알까기', icon: '🎯', side: { B: '⚫ 흑', W: '⚪ 백' }, plain: { B: '흑', W: '백' } }
+  alkkagi: { name: '알까기', icon: '🎯', side: { B: '⚫ 흑', W: '⚪ 백' }, plain: { B: '흑', W: '백' } },
+  itemkkagi: { name: '아이템 알까기', icon: '🎁', side: { B: '⚫ 흑', W: '⚪ 백' }, plain: { B: '흑', W: '백' } }
 };
 const other = c => c === 'B' ? 'W' : 'B';
 const fail = msg => ({ error: msg });
 const isStoneGame = g => g === 'omok' || g === 'baduk';
+const isAK = g => g === 'alkkagi' || g === 'itemkkagi';   // 알까기 계열 (아이템 알까기는 같은 규칙 + 아이템)
 const dims = s => ({ w: s.size, h: s.game === 'janggi' ? 10 : s.size });
 const owner = p => p === '.' ? null : p === p.toUpperCase() ? 'B' : 'W';
 const forColor = (type, c) => c === 'B' ? type : type.toLowerCase();
@@ -665,6 +682,14 @@ const AK_SURFACES = {
   c: { name: '카펫', mu: 1.5, info: '거칠어서 금방 멈춰요. 세게 쳐야 해요.' }
 };
 const AK_MAX_SHOTS = 100;   // 이만큼 쳐도 안 끝나면 남은 돌 수로 결정
+/* 아이템 알까기: 한 번 치는 데 하나만 쓸 수 있고, 상대 알을 떨어뜨리면 하나 보충돼요 */
+const AK_ITEMS = {
+  p: { icon: '💪', name: '파워샷', info: '이번 샷의 힘이 1.5배예요!' },
+  s: { icon: '🧊', name: '미끄럼', info: '이번 샷은 바닥이 얼음처럼 미끄러워져요.' },
+  h: { icon: '⚓', name: '무거운 알', info: '치는 알이 3배 무거워져서 상대를 크게 밀어내요.' },
+  x: { icon: '🔁', name: '한 번 더', info: '이번 샷 뒤에 한 번 더 칠 수 있어요.' }
+};
+const AK_START_ITEMS = 'phsx', AK_MAX_ITEMS = 8;
 const akEnv = s => ({ mats: s.mats || 'nn', surface: s.surface || 'n' });
 const akMatKey = (s, i) => (s.mats || 'nn')[akOwner(s, i) === 'B' ? 0 : 1];
 const setMat = (mats, seat, code) => { const a = [...(mats || 'nn')]; a[seat === 'B' ? 0 : 1] = code; return a.join(''); };
@@ -688,10 +713,14 @@ function akStart(count) {
 }
 /* 한 번 튕긴 결과. frames 는 화면에 보여 줄 중간 모습(1/60초 간격) */
 function akSimulate(board, shot, env = {}) {
-  const size = board.length / 16, surface = AK_SURFACES[env.surface] || AK_SURFACES.n;
+  const size = board.length / 16, item = shot.item || '';
+  const surface = { ...(AK_SURFACES[env.surface] || AK_SURFACES.n) };
+  if (item === 's') surface.mu *= 0.4;                       // 미끄럼
+  const speedK = item === 'p' ? 1.5 : 1;                      // 파워샷
   const st = akDecode(board).map((p, i) => ({ ...p, vx: 0, vy: 0, m: AK_MATERIALS[(env.mats || 'nn')[i < size ? 0 : 1]] || AK_MATERIALS.n }));
-  st[shot.i].vx = shot.dx / 1000 * AK.MAX_SPEED;
-  st[shot.i].vy = shot.dy / 1000 * AK.MAX_SPEED;
+  if (item === 'h') st[shot.i].m = { ...st[shot.i].m, mass: st[shot.i].m.mass * 3 };   // 무거운 알
+  st[shot.i].vx = shot.dx / 1000 * AK.MAX_SPEED * speedK;
+  st[shot.i].vy = shot.dy / 1000 * AK.MAX_SPEED * speedK;
   const snap = () => st.map(p => ({ x: p.x, y: p.y, out: p.out }));
   const frames = [snap()], D = AK.R * 2;
   for (let step = 1; step <= 3000; step++) {
@@ -724,42 +753,55 @@ function akSimulate(board, shot, env = {}) {
   }
   return { frames, board: akEncode(st) };
 }
-const akShotText = shot => `${shot.i},${shot.dx},${shot.dy}`;
-function akParseShot(text) { const [i, dx, dy] = String(text).split(',').map(Number); return { i, dx, dy }; }
+const akShotText = shot => `${shot.i},${shot.dx},${shot.dy}${shot.item ? ',' + shot.item : ''}`;
+function akParseShot(text) {
+  const [i, dx, dy, item] = String(text).split(',');
+  return { i: +i, dx: +dx, dy: +dy, ...(item ? { item } : {}) };
+}
 function playAlkkagi(s, shot) {
   const me = s.turn, { i, dx, dy } = shot || {};
   if (![i, dx, dy].every(Number.isInteger) || i < 0 || i >= s.size * 2) return fail('칠 수 없어요');
   if (akOwner(s, i) !== me || akDecode(s.board)[i].out) return fail('내 돌을 골라 주세요');
   const len2 = dx * dx + dy * dy;
   if (len2 === 0 || len2 > 1002 * 1002) return fail('칠 수 없어요');
-  const board = akSimulate(s.board, shot, akEnv(s)).board;
-  const ns = { ...s, board, turn: other(me), history: [s.board, akShotText(shot)], lastFrom: i, lastMove: -1, moveCount: s.moveCount + 1 };
+  const item = typeof shot.item === 'string' ? shot.item : '';
+  if (item && (s.game !== 'itemkkagi' || !AK_ITEMS[item] || !(s.items?.[me] || '').includes(item))) return fail('그 아이템은 쓸 수 없어요');
+  const foesBefore = akAlive(s.board, s.size, other(me));
+  const board = akSimulate(s.board, { i, dx, dy, item }, akEnv(s)).board;
+  const ns = { ...s, board, turn: other(me), history: [s.board, akShotText({ i, dx, dy, item })], lastFrom: i, lastMove: -1, moveCount: s.moveCount + 1 };
+  if (s.game === 'itemkkagi') {                                // 쓴 아이템은 빼고, 상대 알을 떨어뜨리면 하나 보충
+    let mine = item ? s.items[me].replace(item, '') : s.items[me];
+    if (akAlive(board, s.size, other(me)) < foesBefore && mine.length < AK_MAX_ITEMS) mine += AK_START_ITEMS[(s.moveCount * 7 + i * 3 + foesBefore) % AK_START_ITEMS.length];
+    ns.items = { ...s.items, [me]: mine };
+  }
   const b = akAlive(board, s.size, 'B'), w = akAlive(board, s.size, 'W');
   if (!b || !w) Object.assign(ns, { status: 'ended', winner: b ? 'B' : w ? 'W' : 'draw', reason: 'allout' });
   else if (ns.moveCount >= AK_MAX_SHOTS) Object.assign(ns, { status: 'ended', winner: b > w ? 'B' : w > b ? 'W' : 'draw', reason: 'limit' });   // 끝없이 이어지는 판 방지
+  if (item === 'x' && ns.status === 'playing') ns.turn = me;   // 한 번 더
   return { state: ns };
 }
 
 /* ---------- 공통 ---------- */
 const isTotalClock = game => game === 'chess' || game === 'janggi';
-const DEFAULT_LIMIT = { omok: 30, baduk: 30, chess: 600, janggi: 600, alkkagi: 0 };   // 초
+const DEFAULT_LIMIT = { omok: 30, baduk: 30, chess: 600, janggi: 600, alkkagi: 0, itemkkagi: 0 };   // 초
 function newState(game, size, opts = {}) {
-  const board = game === 'chess' ? CHESS_START : game === 'janggi' ? janggiStart() : game === 'alkkagi' ? akStart(size) : '.'.repeat(size * size);
+  const board = game === 'chess' ? CHESS_START : game === 'janggi' ? janggiStart() : isAK(game) ? akStart(size) : '.'.repeat(size * size);
   const s = { game, size, board, turn: 'B', ko: -1, passes: 0,
     captures: { B: 0, W: 0 }, lastMove: -1, lastFrom: -1, moveCount: 0, status: 'playing',
     winner: null, reason: null, winLine: [], score: null, terr: '',
     castle: game === 'chess' ? 'KQkq' : '', ep: -1, halfmove: 0, history: [], check: false, bikjang: false,
     timeLimit: opts.timeLimit ?? DEFAULT_LIMIT[game], rule33: game === 'omok' && (opts.rule33 ?? true) };
-  if (game === 'alkkagi') { s.mats = opts.mats ?? 'nn'; s.surface = opts.surface ?? 'n'; }
+  if (isAK(game)) { s.mats = opts.mats ?? 'nn'; s.surface = opts.surface ?? 'n'; }
+  if (game === 'itemkkagi') s.items = { B: AK_START_ITEMS, W: AK_START_ITEMS };
   const total = isTotalClock(game) ? s.timeLimit * 1000 : 0;
   s.timeLeft = { B: total, W: total };
   if (game === 'chess') s.history = [chessKey(s)];
   return s;
 }
-const sizeOf = (game, badukSize, stoneCount) => ({ omok: 15, baduk: badukSize, chess: 8, janggi: 9, alkkagi: stoneCount })[game];
+const sizeOf = (game, badukSize, stoneCount) => ({ omok: 15, baduk: badukSize, chess: 8, janggi: 9, alkkagi: stoneCount, itemkkagi: stoneCount })[game];
 const STATE_KEYS = Object.keys(newState('omok', 15));
 /* 예전에 만든 방에는 없는 항목(시계 등)은 새로 만들지 않아요 */
-const pickState = s => Object.fromEntries(STATE_KEYS.filter(k => k in s).map(k => [k, s[k] ?? null]));
+const pickState = s => Object.fromEntries([...STATE_KEYS, 'items'].filter(k => k in s).map(k => [k, s[k] ?? null]));
 
 /* 체스·장기는 한 사람당 총 시간, 오목·바둑은 한 수마다 시간. 첫 수를 둔 뒤부터 시계가 가요 */
 const clockOn = s => s.timeLimit > 0 && s.status === 'playing' && s.moveCount > 0;
@@ -796,7 +838,7 @@ function playAt(s, to, from, promo) {
   if (s.status !== 'playing') return fail('지금은 둘 수 없어요');
   if (s.game === 'omok') return playOmok(s, to);
   if (s.game === 'baduk') return playBaduk(s, to);
-  if (s.game === 'alkkagi') return playAlkkagi(s, to);
+  if (isAK(s.game)) return playAlkkagi(s, to);
   return s.game === 'chess' ? playChess(s, from, to, promo) : playJanggi(s, from, to);
 }
 function doPass(s) {
@@ -818,7 +860,7 @@ function doResign(s, c) {
 }
 
 /* ---------- 랭킹 ---------- */
-const RANK_GAMES = ['omok', 'baduk', 'chess', 'janggi', 'alkkagi'];
+const RANK_GAMES = ['omok', 'baduk', 'chess', 'janggi', 'alkkagi', 'itemkkagi'];
 const RANK_POINT = { wins: 3, draws: 1, losses: 0 };
 /* 이 대국이 color 쪽의 기록이 되는가: 'win' | 'loss' | 'draw' | null(기록하지 않음) */
 function rankResult(room, color) {
@@ -829,7 +871,7 @@ function rankResult(room, color) {
 function rankNext(old, result, info) {
   const r = { wins: old?.wins ?? 0, losses: old?.losses ?? 0, draws: old?.draws ?? 0 };
   r[{ win: 'wins', loss: 'losses', draw: 'draws' }[result]]++;
-  return { uid: info.uid, name: info.name, cls: info.cls, ...r, points: r.wins * 3 + r.draws, lastGame: info.key };
+  return { uid: info.uid, name: info.name, cls: info.cls, ...r, points: r.wins * 3 + r.draws, roomId: info.roomId, round: info.round };
 }
 const sortRank = list => [...list].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses || String(a.name).localeCompare(String(b.name)));
 
@@ -867,37 +909,87 @@ function show(id) { ['scrLogin','scrLobby','scrGame'].forEach(s => $(s).classLis
 
 let me = JSON.parse(localStorage.getItem('gb_me') || 'null');
 if (!localStorage.getItem('gb_uid')) localStorage.setItem('gb_uid', Math.random().toString(36).slice(2) + Date.now().toString(36));
-const UID = localStorage.getItem('gb_uid');
+const GUEST_UID = localStorage.getItem('gb_uid');
+let UID = GUEST_UID;        // 로그인하면 Google 계정의 고유 번호로 바뀌어요
+let authUser = null;
 function ruleText(r) {
   const parts = [];
   if (r.game === 'omok') parts.push(r.rule33 === true ? '3-3 금지' : '3-3 허용');
-  if (r.game === 'alkkagi' && AK_SURFACES[r.surface] && r.surface !== 'n') parts.push(`바닥 ${AK_SURFACES[r.surface].name}`);
+  if (isAK(r.game) && AK_SURFACES[r.surface] && r.surface !== 'n') parts.push(`바닥 ${AK_SURFACES[r.surface].name}`);
   if (r.timeLimit > 0) parts.push(isTotalClock(r.game) ? `한 사람당 ${Math.round(r.timeLimit / 60)}분` : `한 수 ${Number(r.timeLimit)}초`);
   return parts.join(' · ');
 }
 const myName = () => `${me.nick}(${me.cls} ${me.num}번)`;
-const gameLabel = (game, size) => GAMES[game].name + (game === 'baduk' ? ` ${size}×${size}` : game === 'alkkagi' ? ` (돌 ${size}개)` : '');
+const gameLabel = (game, size) => GAMES[game].name + (game === 'baduk' ? ` ${size}×${size}` : isAK(game) ? ` (돌 ${size}개)` : '');
 
 /* ================= Firebase ================= */
-let db = null, F = null;
+let db = null, F = null, A = null, auth = null;
 if (firebaseConfig.apiKey) {
   try {
     const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
     F = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-    db = F.getFirestore(initializeApp(firebaseConfig));
+    A = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
+    const fbApp = initializeApp(firebaseConfig);
+    db = F.getFirestore(fbApp); auth = A.getAuth(fbApp);
+    authUser = await new Promise(res => { const off = A.onAuthStateChanged(auth, u => { off(); res(u); }); });   // 이전 로그인 복원
+    if (authUser) UID = authUser.uid;
   } catch (e) { console.error(e); toast('Firebase 연결 실패 — 한 기기 모드만 가능해요'); }
 }
 
 /* ================= 입장 ================= */
-function enterLobby() { $('meChip').textContent = '🙋 ' + myName(); show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db); watchLobby(); }
-$('btnLogin').onclick = () => {
+function enterLobby() {
+  $('meChip').textContent = '🙋 ' + myName() + (authUser ? ' 🔐' : '');
+  show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db);
+  $('guestBanner').classList.toggle('hidden', !auth || !!authUser);
+  saveProfile(); watchLobby();
+}
+/* 랭킹 규칙이 '상대도 실제 로그인한 사람인지' 확인할 때 쓰는 내 정보 (본인만 읽을 수 있어요) */
+async function saveProfile() {
+  if (!db || !authUser || !me) return;
+  try { await F.setDoc(F.doc(db, 'profiles', UID), { uid: UID, nick: me.nick, cls: me.cls, num: String(me.num), name: myName(), updatedAt: F.serverTimestamp() }); }
+  catch (e) { console.error(e); }
+}
+function readLoginForm() {
   const cls = $('inCls').value.trim(), num = $('inNum').value.trim(), nick = $('inNick').value.trim();
-  if (!cls || !num || !nick) return toast('반, 번호, 닉네임을 모두 써 주세요');
-  if (!/^\d{1,2}$/.test(num)) return toast('번호는 1~2자리 숫자로 써 주세요');
-  me = { cls, num, nick }; localStorage.setItem('gb_me', JSON.stringify(me)); enterLobby();
+  if (!cls || !num || !nick) { toast('반, 번호, 닉네임을 모두 써 주세요'); return null; }
+  if (!/^\d{1,2}$/.test(num)) { toast('번호는 1~2자리 숫자로 써 주세요'); return null; }
+  return { cls, num, nick };
+}
+function renderLogin() {
+  $('btnGoogle').classList.toggle('hidden', !auth);
+  $('loginHint').classList.toggle('hidden', !auth || !!authUser);
+  $('btnGoogle').textContent = authUser ? '✅ 입장하기 (Google 로그인됨)' : '🔐 Google로 로그인하고 입장';
+  $('btnLogin').classList.toggle('hidden', !!authUser);
+  $('btnSignOut').classList.toggle('hidden', !authUser);
+}
+const authError = e => ({
+  'auth/popup-closed-by-user': '로그인 창이 닫혔어요. 다시 눌러 주세요',
+  'auth/cancelled-popup-request': '로그인 창이 닫혔어요. 다시 눌러 주세요',
+  'auth/popup-blocked': '팝업이 막혔어요. 이 사이트의 팝업을 허용해 주세요',
+  'auth/unauthorized-domain': '이 주소는 로그인이 허용되지 않았어요 (Firebase 인증 > 설정 > 승인된 도메인)',
+  'auth/operation-not-allowed': 'Firebase에서 Google 로그인이 꺼져 있어요',
+  'auth/network-request-failed': '인터넷 연결을 확인해 주세요'
+}[e.code] || `로그인에 실패했어요 (${e.code || e.message})`);
+$('btnGoogle').onclick = async () => {
+  const form = readLoginForm(); if (!form) return;
+  if (!authUser) {
+    try { authUser = (await A.signInWithPopup(auth, new A.GoogleAuthProvider())).user; }
+    catch (e) { console.error(e); return toast(authError(e)); }
+    UID = authUser.uid;
+  }
+  me = form; localStorage.setItem('gb_me', JSON.stringify(me)); enterLobby();
 };
-$('inNick').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
-$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum').value = me.num; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); };
+$('btnSignOut').onclick = async () => {
+  try { await A.signOut(auth); } catch (e) { console.error(e); }
+  authUser = null; UID = GUEST_UID; renderLogin(); toast('로그아웃했어요');
+};
+$('btnGoLogin').onclick = () => $('btnLogout').click();
+$('btnLogin').onclick = () => {
+  const form = readLoginForm(); if (!form) return;
+  me = form; localStorage.setItem('gb_me', JSON.stringify(me)); enterLobby();
+};
+$('inNick').addEventListener('keydown', e => { if (e.key === 'Enter') ($('btnGoogle').classList.contains('hidden') ? $('btnLogin') : $('btnGoogle')).click(); });
+$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum').value = me.num; $('inNick').value = me.nick; } stopLobby(); renderLogin(); show('scrLogin'); };
 
 /* ================= 로비 ================= */
 let unLobby = null;
@@ -947,9 +1039,9 @@ let mk = { mode: 'online', game: 'omok', size: 9, stones: 5, rule33: 1, minutes:
 function segSet(id, v) { [...$(id).children].forEach(b => b.classList.toggle('on', b.dataset.v == v)); }
 function syncMake() {
   segSet('segGame', mk.game); segSet('segSize', mk.size); segSet('segStones', mk.stones);
-  $('fStones').classList.toggle('hidden', mk.game !== 'alkkagi');
+  $('fStones').classList.toggle('hidden', !isAK(mk.game));
   segSet('segRule33', mk.rule33); segSet('segTime', mk.minutes); segSet('segSurface', mk.surface);
-  $('fSurface').classList.toggle('hidden', mk.game !== 'alkkagi');
+  $('fSurface').classList.toggle('hidden', !isAK(mk.game));
   $('fRule33').classList.toggle('hidden', mk.game !== 'omok');
   $('fTime').classList.toggle('hidden', !isTotalClock(mk.game));
   $('fSize').classList.toggle('hidden', mk.game !== 'baduk');
@@ -1011,7 +1103,7 @@ function myColor() {
   return null;
 }
 function stopRoom() { if (unRoom) { unRoom(); unRoom = null; } }
-function clearPick() { aim = null; pending = hover = sel = -1; targets = []; promoMove = null; $('mdPromo').classList.add('hidden'); }
+function clearPick() { akItem = ''; aim = null; pending = hover = sel = -1; targets = []; promoMove = null; $('mdPromo').classList.add('hidden'); }
 
 function openLocal(state) { stopLobby(); stopRoom(); mode = 'local'; G = state; stopAnim(); clearPick(); show('scrGame'); renderGame(); }
 function openOnline(id) {
@@ -1168,10 +1260,10 @@ $('forms').onchange = e => {
   });
 };
 function renderForms() {
-  const seats = (G.game === 'janggi' || G.game === 'alkkagi') && G.moveCount === 0 && G.status !== 'ended'
+  const seats = (G.game === 'janggi' || isAK(G.game)) && G.moveCount === 0 && G.status !== 'ended'
     ? (mode === 'local' ? ['B', 'W'] : myColor() ? [myColor()] : []) : [];
   $('forms').classList.toggle('hidden', !seats.length);
-  if (G.game === 'alkkagi') {
+  if (isAK(G.game)) {
     $('forms').innerHTML = seats.map(c => `<label>${GAMES.alkkagi.side[c]} 알 재질 <select data-seat="${c}" data-kind="mat">${
       Object.entries(AK_MATERIALS).map(([k, m]) => `<option value="${k}" ${(G.mats || 'nn')[c === 'B' ? 0 : 1] === k ? 'selected' : ''}>${m.name}</option>`).join('')
     }</select></label>`).join('');
@@ -1182,8 +1274,10 @@ function renderForms() {
   }</select></label>`).join('');
 }
 
-const STONE_CLASS = { omok: { B: 'black', W: 'white' }, baduk: { B: 'black', W: 'white' }, chess: { B: 'white', W: 'black' }, janggi: { B: 'cho', W: 'han' }, alkkagi: { B: 'black', W: 'white' } };
+const STONE_CLASS = { omok: { B: 'black', W: 'white' }, baduk: { B: 'black', W: 'white' }, chess: { B: 'white', W: 'black' }, janggi: { B: 'cho', W: 'han' }, alkkagi: { B: 'black', W: 'white' }, itemkkagi: { B: 'black', W: 'white' } };
 const HELP = {
+  itemkkagi: `<b>알까기 + 아이템!</b> 아이템을 고른 뒤 알을 뒤로 끌었다가 놓으면 돼요. 한 번에 하나만 쓸 수 있고, <b>상대 알을 떨어뜨리면 아이템이 하나 생겨요.</b><br>
+    돌의 중심이 판 밖으로 나가면 탈락! 상대 돌을 모두 떨어뜨리면 이겨요.`,
   alkkagi: `<b>내 돌을 손가락으로 잡고 뒤로 끌었다가 놓으면</b> 반대쪽으로 튕겨 나가요. 많이 끌수록 세게 가요. <b>너무 세게 치면 내 돌도 따라 나갈 수 있어요!</b><br>
     돌의 중심이 판 밖으로 나가면 탈락! 번갈아 한 번씩 치고, <b>상대 돌을 모두 떨어뜨리면</b> 이겨요. (취소: 돌 쪽으로 다시 끌어서 놓기)`,
   omok: '가로·세로·대각선으로 <b>같은 색 돌 5개</b>를 먼저 이으면 이겨요. (6목 이상도 승리)<br>누구도 다섯 줄을 만들 수 없게 되면 자동으로 무승부예요.',
@@ -1202,7 +1296,7 @@ const DRAW_TEXT = { limit: `${AK_MAX_SHOTS}수가 지났는데 남은 돌 수가
 function renderGame() {
   if (!G) return;
   syncAnim();
-  const mc = myColor(), isPlayer = mode === 'local' || !!mc, g = GAMES[G.game], noPieces = isStoneGame(G.game) || G.game === 'alkkagi';
+  const mc = myColor(), isPlayer = mode === 'local' || !!mc, g = GAMES[G.game], noPieces = isStoneGame(G.game) || isAK(G.game);
   $('gTitle').textContent = G.title;
   $('gInfo').textContent = `${g.icon} ${gameLabel(G.game, G.size)} · ${G.moveCount}수`;
   $('nmB').textContent = G.black?.name || '—';
@@ -1214,7 +1308,7 @@ function renderGame() {
     if (mode === 'online' && mc === c) parts.push('나 🙋');
     if (G.game === 'baduk') { if (c === 'W') parts.push(`덤 ${KOMI}`); parts.push(`잡은 돌 ${G.captures?.[c] ?? 0}개`); }
     if (points) parts.push(`남은 점수 ${points[c]}`);
-    if (G.game === 'alkkagi') parts.push(`남은 돌 ${akAlive(anim ? G.history[0] : G.board, G.size, c)}개`);
+    if (isAK(G.game)) parts.push(`남은 돌 ${akAlive(anim ? G.history[0] : G.board, G.size, c)}개`);
     $('sb' + c).textContent = parts.join(' · ');
     $('pl' + c).classList.toggle('on', G.status === 'playing' && G.turn === c);
   }
@@ -1259,25 +1353,48 @@ function renderGame() {
   $('btnDelete').classList.toggle('hidden', !(online && (mc || G.createdBy === UID)));
   $('lbNames').classList.toggle('hidden', G.game !== 'chess');
   $('pieceInfo').classList.toggle('hidden', isStoneGame(G.game));
-  $('lbConfirm').classList.toggle('hidden', G.game === 'alkkagi');
-  cv.style.touchAction = G.game === 'alkkagi' ? 'none' : 'manipulation';   // 알까기는 끌 때 화면이 따라 움직이지 않게
+  $('lbConfirm').classList.toggle('hidden', isAK(G.game));
+  cv.style.touchAction = isAK(G.game) ? 'none' : 'manipulation';   // 알까기는 끌 때 화면이 따라 움직이지 않게
   $('gHelp').innerHTML = (ruleText(G) ? `⏱️ <b>${esc(ruleText(G))}</b><br>` : '') + HELP[G.game] + (G.game === 'omok' && G.rule33 ? HELP_33 : '');
   updateClocks();
   recordRank();
   renderForms();
   renderPieceInfo();
+  renderItems();
   fit();
 }
 
 /* 고른 말의 이름·움직이는 법 안내 */
+/* 아이템 알까기: 내 아이템 고르기 */
+function renderItems() {
+  const on = G.game === 'itemkkagi';
+  $('itemBar').classList.toggle('hidden', !on); $('itemNote').classList.toggle('hidden', !on);
+  if (!on) return;
+  const seat = mode === 'local' ? G.turn : myColor();
+  const canUse = !anim && G.status === 'playing' && !!seat && seat === G.turn;
+  const mine = G.items?.[seat] || '';
+  $('itemBar').innerHTML = seat ? Object.entries(AK_ITEMS).map(([k, it]) => {
+    const n = [...mine].filter(c => c === k).length;
+    return `<button data-item="${k}" class="${akItem === k ? 'on' : ''}" ${canUse && n ? '' : 'disabled'}>${it.icon} ${it.name} ×${n}</button>`;
+  }).join('') : '';
+  const foe = seat ? other(seat) : null, foeItems = foe ? G.items?.[foe] || '' : '';
+  const count = (str, k) => [...str].filter(c => c === k).length;
+  $('itemNote').innerHTML = (akItem ? `<b>${AK_ITEMS[akItem].icon} ${AK_ITEMS[akItem].name}</b> — ${AK_ITEMS[akItem].info}<br>` : (canUse ? '아이템을 고른 뒤 알을 튕기세요. 한 번에 하나만 쓸 수 있고, <b>상대 알을 떨어뜨리면 아이템이 하나 생겨요!</b><br>' : ''))
+    + (foe ? `상대 아이템: ${Object.entries(AK_ITEMS).map(([k, it]) => `${it.icon}${count(foeItems, k)}`).join(' ')}` : `흑 ${[...(G.items?.B || '')].length}개 · 백 ${[...(G.items?.W || '')].length}개`);
+}
+$('itemBar').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  akItem = akItem === b.dataset.item ? '' : b.dataset.item; renderItems(); draw();
+};
 function renderPieceInfo() {
   const el = $('pieceInfo');
   if (!G || isStoneGame(G.game)) return;
-  if (G.game === 'alkkagi') {
+  if (isAK(G.game)) {
     const surf = AK_SURFACES[G.surface] || AK_SURFACES.n;
     el.innerHTML = ['B', 'W'].map(c => { const m = AK_MATERIALS[(G.mats || 'nn')[c === 'B' ? 0 : 1]] || AK_MATERIALS.n;
       return `<div><b>${GAMES.alkkagi.side[c]}</b> 알 · <b>${m.name}</b> <small>${m.mark}</small> — ${m.info}</div>`; }).join('')
-      + `<div>🧱 바닥 · <b>${surf.name}</b> — ${surf.info}</div>`;
+      + `<div>🧱 바닥 · <b>${surf.name}</b> — ${surf.info}</div>`
+      + (G.game === 'itemkkagi' ? `<div>🎁 아이템 · ${Object.values(AK_ITEMS).map(it => `${it.icon} ${it.name}`).join(' · ')}</div>` : '');
     return;
   }
   if (sel < 0 || G.board[sel] === '.') { el.innerHTML = '👆 <b>말을 눌러 보세요.</b> 이름과 갈 수 있는 칸을 알려 줄게요. 상대 말도 눌러 볼 수 있어요.'; return; }
@@ -1296,7 +1413,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 let CW = 600, CH = 600, padX = 30, padY = 30, cell = 30;
 function fit() {
   if (!G) return;
-  if (G.game === 'alkkagi') return akFit();
+  if (isAK(G.game)) return akFit();
   const { w, h } = dims(G);
   const extra = G.game === 'chess' ? 0 : 0.4;                 // 가장자리 여백 (칸 단위)
   const availW = $('boardWrap').clientWidth, availH = window.innerHeight - 250;
@@ -1413,7 +1530,7 @@ function nameTag(i) {                                           // 고른 말 �
 }
 function draw() {
   if (!G) return;
-  if (G.game === 'alkkagi') return akDraw();
+  if (isAK(G.game)) return akDraw();
   const { w, h } = dims(G), total = w * h, stones = isStoneGame(G.game);
   drawGrid(w, h);
 
@@ -1471,7 +1588,7 @@ function idxAt(e) {
 cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !G || !isStoneGame(G.game)) return; const i = idxAt(e); if (i !== hover) { hover = i; draw(); } });
 cv.addEventListener('pointerleave', () => { if (hover >= 0) { hover = -1; draw(); } });
 cv.addEventListener('click', e => {
-  if (!G || G.game === 'alkkagi') return; const i = idxAt(e); if (i < 0) return;
+  if (!G || isAK(G.game)) return; const i = idxAt(e); if (i < 0) return;
   if (!isStoneGame(G.game)) return tapPiece(i);
   if (G.status === 'waiting') return toast('상대가 들어오면 시작해요');
   if (G.status !== 'playing') return;
@@ -1514,6 +1631,7 @@ $('promoCancel').onclick = () => { $('mdPromo').classList.add('hidden'); promoMo
 /* ================= 알까기 화면 ================= */
 const AK_MARGIN = 110, AK_VIEW = 1000 + AK_MARGIN * 2;   // 판 바깥 여백 (판 좌표 단위)
 const AK_PULL = 240, AK_CANCEL = 25;                      // 가장 세게 치는 끌기 거리, 이보다 짧으면 취소
+let akItem = '';       // 이번 샷에 쓰려고 고른 아이템
 let aim = null;        // 끌고 있는 중: { i, x, y }
 let anim = null;       // 돌이 움직이는 중: { frames, start, frame, raf }
 let shownShot = null;  // 화면에 마지막으로 보여 준 수 번호
@@ -1521,7 +1639,7 @@ let shownShot = null;  // 화면에 마지막으로 보여 준 수 번호
 function stopAnim() { if (anim) cancelAnimationFrame(anim.raf); anim = null; shownShot = null; }
 /* 새로 친 수가 들어오면 직전 판에서 다시 굴려서 보여 줘요 (방에 처음 들어왔을 때는 생략) */
 function syncAnim() {
-  if (G.game !== 'alkkagi' || G.moveCount === shownShot) return;
+  if (!isAK(G.game) || G.moveCount === shownShot) return;
   const isNext = shownShot !== null && G.moveCount === shownShot + 1;
   shownShot = G.moveCount;
   if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
@@ -1612,13 +1730,13 @@ function akDraw() {
   ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.lineCap = 'round'; line(sx + ux * r, sy + uy * r, ex, ey);
   line(ex, ey, ex - ux * 14 - uy * 9, ey - uy * 14 + ux * 9); line(ex, ey, ex - ux * 14 + uy * 9, ey - uy * 14 - ux * 9);
   ctx.lineCap = 'butt';
-  const label = `힘 ${Math.round(shot.power * 100)}%`;
+  const label = `힘 ${Math.round(shot.power * 100)}%` + (akItem ? ' ' + AK_ITEMS[akItem].icon : '');
   ctx.font = '900 18px Pretendard,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const ly = sy < CH / 2 ? sy + r + 24 : sy - r - 24;
   ctx.lineWidth = 4; ctx.strokeStyle = '#2b2118'; ctx.strokeText(label, sx, ly); ctx.fillStyle = '#fff'; ctx.fillText(label, sx, ly);
 }
 cv.addEventListener('pointerdown', e => {
-  if (!G || G.game !== 'alkkagi' || aim || anim) return;
+  if (!G || !isAK(G.game) || aim || anim) return;
   if (G.status === 'waiting') return toast('상대가 들어오면 시작해요');
   if (G.status !== 'playing') return;
   if (myColor() !== G.turn) return toast(mode === 'online' && !myColor() ? '관전 중이에요 👀' : '상대 차례예요 ⏳');
@@ -1640,7 +1758,7 @@ cv.addEventListener('pointerup', e => {
   if (!aim || e.pointerId !== aim.id) return;
   const { i } = aim, [x, y] = akPoint(e), shot = akShotFrom(akDecode(G.board)[i], x, y);
   aim = null;
-  if (shot && akCanShoot()) move({ i, dx: shot.dx, dy: shot.dy });
+  if (shot && akCanShoot()) { const item = akItem; akItem = ''; move({ i, dx: shot.dx, dy: shot.dy, ...(item ? { item } : {}) }); }
   draw();
 });
 cv.addEventListener('pointercancel', () => { if (aim) { aim = null; draw(); } });
@@ -1657,8 +1775,11 @@ let rankBusy = false; const rankTries = {};
 async function recordRank() {
   if (mode !== 'online' || !db || !G || rankBusy) return;
   const mc = myColor(), result = rankResult(G, mc); if (!result) return;
-  const key = `${roomRef.id}#${G.round ?? 0}`;
+  const roomId = roomRef.id, round = G.round ?? 0, key = `${roomId}#${round}`;
   if (rankedKeys.has(key) || (rankTries[key] ?? 0) >= 3) return;
+  if (!authUser) {                                            // 로그인 안 한 사람은 기록하지 않아요
+    rankedKeys.add(key); toast('🔐 Google로 로그인하면 랭킹에 기록돼요'); return;
+  }
   rankTries[key] = (rankTries[key] ?? 0) + 1; rankBusy = true;
   const game = G.game;
   try {
@@ -1666,14 +1787,15 @@ async function recordRank() {
     let wrote = false;
     await F.runTransaction(db, async tx => {
       const s = await tx.get(ref), old = s.exists() ? s.data() : null;
-      if (old?.lastGame === key) return;                      // 이미 기록된 판
-      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: me.cls, key }), updatedAt: F.serverTimestamp() });
+      if (old?.roomId === roomId && old?.round === round) return;      // 이미 기록된 판
+      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: me.cls, roomId, round }), updatedAt: F.serverTimestamp() });
       wrote = true;
     });
     rankedKeys.add(key); localStorage.setItem('gb_ranked', JSON.stringify([...rankedKeys].slice(-60)));
     if (wrote) toast({ win: '🏆 이겼어요! 랭킹 +3점', draw: '🤝 무승부 랭킹 +1점', loss: '랭킹에 기록했어요' }[result]);
   } catch (e) {
     console.error(e);
+    if ((rankTries[key] ?? 0) >= 3) toast('랭킹에 기록하지 못했어요. 두 사람 모두 Google 로그인을 해야 기록돼요');
     setTimeout(() => { rankBusy = false; if (G) recordRank(); }, 11000);   // 연속 기록은 10초 간격이 필요해요
     return;
   }
@@ -1707,6 +1829,7 @@ $('rkRefresh').onclick = loadRank;
 $('rkClose').onclick = () => $('mdRank').classList.add('hidden');
 
 /* ================= 시작 ================= */
+renderLogin();
 if (me) enterLobby(); else show('scrLogin');
 </script>
 </body>

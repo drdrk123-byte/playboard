@@ -27,36 +27,66 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // 종목별 랭킹: 문서 이름이 곧 기기 번호. 기록은 한 번에 1판씩만 늘릴 수 있고, 지울 수 없음
+    // 로그인한 사람의 내 정보: 본인만 읽고 쓸 수 있음. 랭킹 규칙이 '상대도 진짜 로그인한 사람'인지 확인하는 데 씀
+    match /profiles/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid && validProfile(request.resource.data, uid);
+    }
+
+    function validProfile(d, uid) {
+      return d.keys().hasOnly(['uid', 'nick', 'cls', 'num', 'name', 'updatedAt'])
+          && d.keys().hasAll(['uid', 'nick', 'cls', 'num', 'name', 'updatedAt'])
+          && d.uid == uid
+          && d.nick is string && d.nick.size() <= 20 && d.cls is string && d.cls.size() <= 10
+          && d.num is string && d.num.size() <= 4 && d.name is string && d.name.size() <= 40
+          && d.updatedAt == request.time;
+    }
+
+    // 종목별 랭킹: 로그인한 본인의 기록만, 실제로 끝난 대국을 근거로, 한 번에 1판씩만 늘릴 수 있고 지울 수 없음
     match /{coll}/{uid} {
       allow read: if coll in rankCollections();
-      allow create: if coll in rankCollections() && validRank(request.resource.data, uid)
-                    && request.resource.data.wins + request.resource.data.losses + request.resource.data.draws == 1;
-      allow update: if coll in rankCollections() && validRank(request.resource.data, uid)
-                    && oneMoreGame(request.resource.data, resource.data)
-                    && request.resource.data.lastGame != resource.data.lastGame
+      allow create: if rankWrite(coll, uid, request.resource.data, 0, 0, 0);
+      allow update: if rankWrite(coll, uid, request.resource.data,
+                                 resource.data.wins, resource.data.losses, resource.data.draws)
+                    && (request.resource.data.roomId != resource.data.roomId || request.resource.data.round != resource.data.round)
                     && request.time > resource.data.updatedAt + duration.value(10, 's');
     }
 
     function rankCollections() {
-      return ['ranks_omok', 'ranks_baduk', 'ranks_chess', 'ranks_janggi', 'ranks_alkkagi'];
+      return ['ranks_omok', 'ranks_baduk', 'ranks_chess', 'ranks_janggi', 'ranks_alkkagi', 'ranks_itemkkagi'];
     }
 
     function validRank(d, uid) {
-      return d.keys().hasOnly(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'lastGame', 'updatedAt'])
-          && d.keys().hasAll(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'lastGame', 'updatedAt'])
+      return d.keys().hasOnly(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
+          && d.keys().hasAll(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
           && d.uid == uid && uid.size() <= 40
           && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 10
           && d.wins is int && d.losses is int && d.draws is int && d.wins >= 0 && d.losses >= 0 && d.draws >= 0
           && d.points == d.wins * 3 + d.draws
-          && d.lastGame is string && d.lastGame.size() <= 60
+          && d.roomId is string && d.roomId.size() <= 40 && d.round is int
           && d.updatedAt == request.time;
     }
 
-    function oneMoreGame(d, old) {
-      return (d.wins == old.wins + 1 && d.losses == old.losses && d.draws == old.draws)
-          || (d.losses == old.losses + 1 && d.wins == old.wins && d.draws == old.draws)
-          || (d.draws == old.draws + 1 && d.wins == old.wins && d.losses == old.losses);
+    // w, l, dr: 이전 기록(없으면 0). 근거가 되는 대국방을 읽어서 결과와 일치하는지 확인
+    function rankWrite(coll, uid, d, w, l, dr) {
+      return request.auth != null && request.auth.uid == uid
+          && coll in rankCollections() && validRank(d, uid)
+          && rankMatchesRoom(coll, uid, d, w, l, dr);
+    }
+
+    function rankMatchesRoom(coll, uid, d, w, l, dr) {
+      let room = get(/databases/$(database)/documents/gameRooms/$(d.roomId)).data;
+      let mine = room.black.uid == uid ? 'B' : 'W';
+      let foe = room.black.uid == uid ? room.white : room.black;
+      let field = room.winner == 'draw' ? 'draws' : (room.winner == mine ? 'wins' : 'losses');
+      return coll == 'ranks_' + room.game
+          && room.status == 'ended' && room.get('round', 0) == d.round
+          && room.white != null && (room.black.uid == uid || room.white.uid == uid) && foe.uid != uid
+          && room.winner in ['B', 'W', 'draw']
+          && (!(room.reason in ['resign', 'timeout', 'timeoutDraw']) || room.moveCount >= 6)
+          && exists(/databases/$(database)/documents/profiles/$(foe.uid))
+          && d.wins + d.losses + d.draws == w + l + dr + 1
+          && d[field] == (field == 'wins' ? w : (field == 'losses' ? l : dr)) + 1;
     }
 
     function roomKeys() {
@@ -68,7 +98,7 @@ service cloud.firestore {
 
     // 나중에 추가된 항목: 예전에 만든 방에는 없을 수 있음
     function optionalKeys() {
-      return ['timeLimit', 'timeLeft', 'turnAt', 'rule33', 'mats', 'surface', 'round'];
+      return ['timeLimit', 'timeLeft', 'turnAt', 'rule33', 'mats', 'surface', 'round', 'items'];
     }
 
     function validOptions(d) {
@@ -76,6 +106,9 @@ service cloud.firestore {
           && d.get('rule33', false) is bool
           && d.get('mats', 'nn') is string && d.get('mats', 'nn').matches('^[ngir]{2}$')
           && d.get('surface', 'n') in ['n', 'i', 'c']
+          && (!('items' in d) || (d.items is map && d.items.keys().hasOnly(['B', 'W'])
+                                  && d.items.B is string && d.items.B.matches('^[phsx]{0,9}$')
+                                  && d.items.W is string && d.items.W.matches('^[phsx]{0,9}$')))
           && d.get('round', 0) is int && d.get('round', 0) >= 0 && d.get('round', 0) < 100000
           && d.get('timeLeft', {}) is map && d.get('timeLeft', {}).keys().hasOnly(['B', 'W'])
           && (d.get('turnAt', null) == null || d.get('turnAt', null) is timestamp);
@@ -121,7 +154,7 @@ service cloud.firestore {
           && ((d.game in ['omok', 'baduk'] && d.size in [9, 13, 15, 19] && d.board.size() == d.size * d.size)
               || (d.game == 'chess' && d.size == 8 && d.board.size() == 64)
               || (d.game == 'janggi' && d.size == 9 && d.board.size() == 90)
-              || (d.game == 'alkkagi' && d.size in [5, 7, 10] && d.board.size() == d.size * 16));
+              || (d.game in ['alkkagi', 'itemkkagi'] && d.size in [5, 7, 10] && d.board.size() == d.size * 16));
     }
 
     // 게임 종류, 판 크기, 방 이름, 만든 사람은 바꿀 수 없음
