@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>♟️ 우리반 보드게임 — 오목·바둑·체스·장기·알까기</title>
+<title>♟️ 우리반 보드게임 — 오목·바둑·체스·장기·알까기·테트리스</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" />
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" rel="stylesheet" />
 <style>
@@ -108,6 +108,19 @@
   .itembar button.on{border-color:var(--pri);background:#fff1e4}
   .itembar button:disabled{opacity:.4;cursor:default}
   .itemnote{text-align:center;font-size:14px;color:var(--sub);margin-top:6px;line-height:1.5}
+  .tet-stats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:10px}
+  .tet-main{display:flex;gap:10px;justify-content:center;align-items:flex-start}
+  .tet-board{position:relative}
+  .tet-board canvas{border-radius:10px;touch-action:none}
+  .tet-side{display:flex;flex-direction:column;gap:10px}
+  .tet-box{background:#fff;border:2px solid var(--line);border-radius:14px;padding:8px;text-align:center;font-weight:800;font-size:14px}
+  .tet-box canvas{display:block;margin:4px auto 0;box-shadow:none;border-radius:6px}
+  .tet-over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,22,36,.82);border-radius:10px;color:#fff;text-align:center;line-height:1.7;padding:12px;font-size:17px}
+  .tet-over .help{color:#ffe3b0;margin:6px 0}
+  .tet-over .btn{margin:4px 2px}
+  .tet-ctrl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;max-width:520px;margin:14px auto 0}
+  .tet-ctrl button{padding:18px 4px;border-radius:16px;background:#fff;border:3px solid var(--line);box-shadow:0 4px 0 var(--line);font-size:18px;font-weight:900;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
+  .tet-ctrl button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
   .seg button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
   .promo button{padding:12px 4px;border-radius:14px;background:#fff;border:3px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
@@ -128,13 +141,15 @@
   <div class="card login">
     <div class="big">♟️</div>
     <h1>우리반 보드게임</h1>
-    <p>오목·바둑·체스·장기·알까기·아이템 알까기<br>반·번호·닉네임을 입력해요 🙂<br><small style="color:var(--sub)">같은 반·번호면 닉네임을 바꿔도 같은 친구로 랭킹이 이어져요</small></p>
+    <p>오목·바둑·체스·장기·알까기·테트리스<br>반·번호·닉네임을 입력해요 🙂<br><small style="color:var(--sub)">같은 반·번호면 닉네임을 바꿔도 같은 친구로 랭킹이 이어져요</small></p>
     <div class="row">
       <div class="field" style="flex:1"><label>반</label><input id="inCls" placeholder="예) 5-2" maxlength="6" /></div>
       <div class="field" style="flex:1"><label>번호</label><input id="inNum" type="number" min="1" max="40" placeholder="예) 7" /></div>
     </div>
     <div class="field"><label>닉네임</label><input id="inNick" placeholder="예) 바둑왕" maxlength="8" /></div>
-    <button class="btn" style="width:100%;margin-top:6px" id="btnLogin">입장하기 🚀</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="btnLogin">반·번호로 입장하기 🚀</button>
+    <button class="btn ghost" style="width:100%;margin-top:12px" id="btnGuest">로그인 없이 입장 (랭킹 기록 안 됨)</button>
+    <div class="help" style="margin-top:8px">반·번호 없이도 모든 게임을 할 수 있어요. 닉네임은 비워도 돼요.</div>
   </div>
 </section>
 
@@ -148,6 +163,8 @@
       <button class="btn ghost sm" id="btnLogout">이름 바꾸기</button>
     </div>
   </header>
+  <div class="banner hidden" id="guestBanner">👋 <b>손님으로 들어왔어요.</b> 게임은 모두 할 수 있지만 <b>랭킹에는 기록되지 않아요.</b>
+    <button class="btn blue sm" style="margin-left:8px" id="btnGoLogin">반·번호로 입장</button></div>
   <div class="banner hidden" id="cfgBanner">
     ⚙️ <b>아직 Firebase가 연결되지 않았어요.</b> 지금은 <b>한 기기에서 둘이 하기</b>만 할 수 있어요.<br>
     index.html 안의 <code>firebaseConfig</code>를 채우면 친구들과 온라인 대전이 돼요.
@@ -159,6 +176,7 @@
     <button data-make="janggi"><span class="e">🐘</span>장기 방 만들기<small>외통수면 승리!</small></button>
     <button data-make="alkkagi"><span class="e">🎯</span>알까기 방 만들기<small>튕겨서 상대 돌 떨어뜨리기!</small></button>
     <button data-make="itemkkagi"><span class="e">🎁</span>아이템 알까기 방 만들기<small>아이템으로 한 방 역전!</small></button>
+    <button data-make="tetris"><span class="e">🧱</span>테트리스<small>혼자서 최고 점수 도전!</small></button>
     <button data-make="local"><span class="e">🤝</span>한 기기에서 둘이<small>태블릿 하나로 번갈아 두기</small></button>
   </div>
   <div class="sec-title"><span>🏠 열린 방</span><span class="chip" id="roomCount">0개</span></div>
@@ -245,10 +263,35 @@
     <div class="seg" id="rkGame"></div>
     <div class="seg" id="rkScope" style="margin-top:8px"><button data-v="all">전체</button><button data-v="cls">우리 반</button></div>
     <div class="rklist" id="rkList"></div>
-    <div class="help" style="margin:0 0 12px">승 3점 · 무 1점 · 패 0점. 너무 일찍 끝난 판(기권·시간 초과)은 기록하지 않아요.</div>
+    <div class="help" style="margin:0 0 12px">승 3점 · 무 1점 · 패 0점. 너무 일찍 끝난 판(기권·시간 초과)은 기록하지 않아요. 테트리스는 최고 점수로 겨뤄요.</div>
     <div class="row"><button class="btn ghost" style="flex:1" id="rkRefresh">새로고침</button><button class="btn" style="flex:1" id="rkClose">닫기</button></div>
   </div>
 </div>
+
+<!-- 테트리스 (혼자서) -->
+<section id="scrTetris" class="wrap hidden">
+  <div class="gbar">
+    <button class="btn ghost sm" id="tetBack">← 로비</button>
+    <h2>🧱 테트리스</h2>
+    <button class="btn ghost sm" id="tetPause">⏸ 잠깐 멈춤</button>
+  </div>
+  <div class="tet-stats">
+    <span class="chip">점수 <b id="tetScore">0</b></span><span class="chip">줄 <b id="tetLines">0</b></span>
+    <span class="chip">레벨 <b id="tetLevel">1</b></span><span class="chip">내 최고 <b id="tetBest">0</b></span>
+  </div>
+  <div class="tet-main">
+    <div class="tet-board"><canvas id="tetCv"></canvas><div class="tet-over hidden" id="tetOver"></div></div>
+    <div class="tet-side">
+      <div class="tet-box">보관<canvas id="tetHoldCv"></canvas></div>
+      <div class="tet-box">다음<canvas id="tetNextCv"></canvas></div>
+    </div>
+  </div>
+  <div class="tet-ctrl" id="tetCtrl">
+    <button data-t="left">◀</button><button data-t="rot">⟳ 돌리기</button><button data-t="right">▶</button>
+    <button data-t="hold">📦 보관</button><button data-t="down">▼ 내리기</button><button data-t="drop">⤓ 바로 놓기</button>
+  </div>
+  <div class="help">키보드: ← → 이동 · ↑ 돌리기 · ↓ 내리기 · 스페이스 바로 놓기 · C 보관 · P 멈춤<br>한 번에 많은 줄을 지울수록 점수가 커지고, 10줄마다 빨라져요.</div>
+</section>
 
 <div class="toast hidden" id="toast"></div>
 
@@ -870,6 +913,78 @@ function rankNext(old, result, info) {
 }
 const sortRank = list => [...list].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses || String(a.name).localeCompare(String(b.name)));
 
+/* ---------- 테트리스 (혼자서) ---------- */
+const TET_W = 10, TET_H = 20;
+const TET_TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+const TET_BASE = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], O: [[1,1],[1,1]], T: [[0,1,0],[1,1,1],[0,0,0]],
+  S: [[0,1,1],[1,1,0],[0,0,0]], Z: [[1,1,0],[0,1,1],[0,0,0]], J: [[1,0,0],[1,1,1],[0,0,0]], L: [[0,0,1],[1,1,1],[0,0,0]]
+};
+const rotMat = m => m[0].map((_, c) => m.map(r => r[c]).reverse());       // 시계 방향 90도
+const TET_ROTS = Object.fromEntries(Object.entries(TET_BASE).map(([k, m]) => {
+  const all = [m]; for (let i = 0; i < 3; i++) all.push(rotMat(all[i]));
+  return [k, all.map(mat => mat.flatMap((row, y) => row.flatMap((v, x) => v ? [[x, y]] : [])))];
+}));
+const TET_LINE_SCORE = [0, 100, 300, 500, 800];
+const tetInterval = level => Math.max(60, 800 - (level - 1) * 70);       // 한 칸 내려오는 시간(ms)
+function tetRand(s) {
+  s.rng = (s.rng + 0x6D2B79F5) >>> 0;
+  let t = s.rng; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function tetDraw7(s) {                                                    // 7종류가 한 번씩 섞여 나와요
+  if (!s.bag.length) {
+    s.bag = [...TET_TYPES];
+    for (let i = s.bag.length - 1; i > 0; i--) { const j = Math.floor(tetRand(s) * (i + 1)); [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]]; }
+  }
+  return s.bag.pop();
+}
+const tetCells = p => TET_ROTS[p.type][p.rot].map(([x, y]) => [p.x + x, p.y + y]);
+const tetFits = (s, p) => tetCells(p).every(([x, y]) => x >= 0 && x < TET_W && y < TET_H && (y < 0 || !s.board[y * TET_W + x]));
+const tetPiece = type => ({ type, rot: 0, x: type === 'O' ? 4 : 3, y: type === 'I' ? -1 : 0 });
+function tetSpawn(s, type) {
+  if (!type) { type = s.queue.shift(); s.queue.push(tetDraw7(s)); }
+  s.cur = tetPiece(type);
+  if (!tetFits(s, s.cur)) s.over = true;
+}
+function tetNew(seed) {
+  const s = { board: Array(TET_W * TET_H).fill(0), rng: seed >>> 0, bag: [], queue: [], cur: null, hold: null, canHold: true, score: 0, lines: 0, level: 1, over: false };
+  for (let i = 0; i < 3; i++) s.queue.push(tetDraw7(s));
+  tetSpawn(s);
+  return s;
+}
+function tetTry(s, change) { const p = { ...s.cur, ...change }; if (s.over || !tetFits(s, p)) return false; s.cur = p; return true; }
+const tetMove = (s, dx) => tetTry(s, { x: s.cur.x + dx });
+const tetCanDown = s => !s.over && tetFits(s, { ...s.cur, y: s.cur.y + 1 });
+function tetRotate(s, dir) {                                              // 벽에 걸리면 살짝 밀어서 돌려요
+  const rot = (s.cur.rot + dir + 4) % 4;
+  return [[0,0],[-1,0],[1,0],[0,-1],[-2,0],[2,0],[-1,-1],[1,-1]].some(([dx, dy]) => tetTry(s, { rot, x: s.cur.x + dx, y: s.cur.y + dy }));
+}
+function tetSoft(s) { if (!tetCanDown(s)) return false; s.cur.y++; s.score += 1; return true; }
+function tetGhostY(s) { let y = s.cur.y; while (tetFits(s, { ...s.cur, y: y + 1 })) y++; return y; }
+function tetLock(s) {
+  if (s.over) return 0;
+  let above = false;
+  for (const [x, y] of tetCells(s.cur)) { if (y < 0) above = true; else s.board[y * TET_W + x] = TET_TYPES.indexOf(s.cur.type) + 1; }
+  const kept = [];
+  for (let y = 0; y < TET_H; y++) { const row = s.board.slice(y * TET_W, (y + 1) * TET_W); if (!row.every(v => v)) kept.push(row); }
+  const cleared = TET_H - kept.length;
+  if (cleared) {
+    s.board = [...Array(cleared * TET_W).fill(0), ...kept.flat()];
+    s.score += TET_LINE_SCORE[cleared] * s.level; s.lines += cleared; s.level = 1 + Math.floor(s.lines / 10);
+  }
+  s.canHold = true;
+  if (above) s.over = true; else tetSpawn(s);
+  return cleared;
+}
+function tetHard(s) { if (s.over) return 0; const y = tetGhostY(s); s.score += 2 * (y - s.cur.y); s.cur.y = y; return tetLock(s); }
+function tetHold(s) {                                                     // 블록 하나를 보관 (한 블록에 한 번)
+  if (s.over || !s.canHold) return false;
+  const now = s.cur.type, saved = s.hold;
+  s.hold = now; tetSpawn(s, saved); s.canHold = false;
+  return true;
+}
+
 /* ---------- 끝난 방 자동 정리 ---------- */
 const isRoomExpired = (status, updatedMs, nowMs) => status === 'ended' && updatedMs != null && nowMs - updatedMs >= 3600e3;
 
@@ -903,7 +1018,7 @@ function pieceInfo(game, p) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 let toastT; function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2400); }
-function show(id) { ['scrLogin','scrLobby','scrGame'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function show(id) { ['scrLogin','scrLobby','scrGame','scrTetris'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
 let me = JSON.parse(localStorage.getItem('gb_me') || 'null');
 if (!localStorage.getItem('gb_uid')) localStorage.setItem('gb_uid', Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -954,7 +1069,18 @@ if (firebaseConfig.apiKey) {
 }
 
 /* ================= 입장 ================= */
-function enterLobby() { $('meChip').textContent = '🙋 ' + me.nick; show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db); watchLobby(); }
+function enterLobby() {
+  $('meChip').textContent = '🙋 ' + me.nick + (me.guest ? ' (손님)' : '');
+  $('guestBanner').classList.toggle('hidden', !me.guest);
+  show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db); watchLobby();
+}
+/* 로그인 없이: 반·번호를 받지 않고, 랭킹에는 기록하지 않아요 */
+$('btnGuest').onclick = () => {
+  const nick = $('inNick').value.trim() || '손님' + Math.floor(100 + Math.random() * 900);
+  me = { guest: true, nick }; localStorage.setItem('gb_me', JSON.stringify(me));
+  UID = GUEST_UID; CLASS_ID = null; enterLobby();
+};
+$('btnGoLogin').onclick = () => $('btnLogout').click();
 function readLoginForm() {
   const cls = $('inCls').value.trim(), num = $('inNum').value.trim(), nick = $('inNick').value.trim();
   if (!cls || !num || !nick) { toast('반, 번호, 닉네임을 모두 써 주세요'); return null; }
@@ -967,7 +1093,7 @@ $('btnLogin').onclick = async () => {
   await setIdentity(); enterLobby();
 };
 $('inNick').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
-$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum').value = me.num; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); };
+$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls || ''; $('inNum').value = me.num || ''; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); };
 
 /* ================= 로비 ================= */
 let unLobby = null;
@@ -1046,7 +1172,7 @@ function openMake(kind) {
   syncMake();
   $('mdMake').classList.remove('hidden');
 }
-document.querySelectorAll('[data-make]').forEach(b => b.onclick = () => openMake(b.dataset.make));
+document.querySelectorAll('[data-make]').forEach(b => b.onclick = () => b.dataset.make === 'tetris' ? openTetris() : openMake(b.dataset.make));
 $('segGame').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.game = v; syncMake(); };
 $('segSize').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.size = +v; segSet('segSize', v); };
 $('segStones').onclick = e => { const v = e.target.dataset.v; if (!v) return; mk.stones = +v; segSet('segStones', v); };
@@ -1757,12 +1883,16 @@ $('optNames').onchange = e => { localStorage.setItem('gb_names', e.target.checke
 /* ================= 랭킹 ================= */
 const rankCollection = game => 'ranks_' + game;
 const rankedKeys = new Set(JSON.parse(localStorage.getItem('gb_ranked') || '[]'));
-let rankBusy = false; const rankTries = {};
+let rankBusy = false; const rankTries = {}, guestHinted = new Set();
 async function recordRank() {
   if (mode !== 'online' || !db || !G || rankBusy) return;
   const mc = myColor(), result = rankResult(G, mc); if (!result) return;
   const roomId = roomRef.id, round = G.round ?? 0, key = `${roomId}#${round}`;
   if (rankedKeys.has(key) || (rankTries[key] ?? 0) >= 3) return;
+  if (me.guest) {                                             // 손님은 기록하지 않아요
+    if (!guestHinted.has(key)) { guestHinted.add(key); toast('손님은 랭킹에 기록되지 않아요. 반·번호로 입장하면 기록돼요'); }
+    return;
+  }
   rankTries[key] = (rankTries[key] ?? 0) + 1; rankBusy = true;
   const game = G.game;
   try {
@@ -1789,13 +1919,21 @@ async function loadRank() {
   segSet('rkGame', rk.game); segSet('rkScope', rk.scope);
   $('rkList').innerHTML = '<div class="empty">불러오는 중…</div>';
   try {
-    const snap = await F.getDocs(F.query(F.collection(db, rankCollection(rk.game)), F.orderBy('points', 'desc'), F.limit(100)));
+    const snap = await F.getDocs(F.query(F.collection(db, rankCollection(rk.game)), F.orderBy(rk.game === 'tetris' ? 'best' : 'points', 'desc'), F.limit(100)));
     rk.rows = snap.docs.map(d => d.data());
   } catch (e) { console.error(e); rk.rows = null; $('rkList').innerHTML = '<div class="empty">랭킹을 불러오지 못했어요</div>'; return; }
   renderRank();
 }
 function renderRank() {
   if (!rk.rows) return;
+  const medal = i => ['🥇', '🥈', '🥉'][i] || i + 1;
+  if (rk.game === 'tetris') {
+    const list = rk.rows.filter(r => rk.scope === 'all' || r.cls === CLASS_ID).sort((a, b) => b.best - a.best || b.lines - a.lines).slice(0, 30);
+    $('rkList').innerHTML = list.length ? `<table class="rk"><tr><th>순위</th><th>이름</th><th>줄 · 레벨</th><th style="text-align:right">최고 점수</th></tr>${
+      list.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${medal(i)}</td><td>${esc(r.name)}</td><td>${Number(r.lines)}줄 · ${Number(r.level)}</td><td class="p">${Number(r.best)}</td></tr>`).join('')}</table>`
+      : '<div class="empty">아직 기록이 없어요. 테트리스에 도전해 보세요! 🧱</div>';
+    return;
+  }
   const rows = sortRank(rk.rows.filter(r => rk.scope === 'all' || r.cls === CLASS_ID)).slice(0, 30);
   $('rkList').innerHTML = rows.length ? `<table class="rk"><tr><th>순위</th><th>이름</th><th>승-무-패</th><th style="text-align:right">점수</th></tr>${
     rows.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(r.name)}</td><td>${r.wins}-${r.draws}-${r.losses}</td><td class="p">${r.points}</td></tr>`).join('')}</table>`
@@ -1803,7 +1941,7 @@ function renderRank() {
 }
 $('btnRank').onclick = () => {
   if (!db) return toast('Firebase 연결 후에 랭킹을 볼 수 있어요');
-  $('rkGame').innerHTML = RANK_GAMES.map(g => `<button data-v="${g}">${GAMES[g].name}</button>`).join('');
+  $('rkGame').innerHTML = [...RANK_GAMES, 'tetris'].map(g => `<button data-v="${g}">${GAMES[g]?.name || '테트리스'}</button>`).join('');
   $('mdRank').classList.remove('hidden'); loadRank();
 };
 $('rkGame').onclick = e => { const v = e.target.dataset.v; if (v) { rk.game = v; loadRank(); } };
@@ -1811,8 +1949,165 @@ $('rkScope').onclick = e => { const v = e.target.dataset.v; if (v) { rk.scope = 
 $('rkRefresh').onclick = loadRank;
 $('rkClose').onclick = () => $('mdRank').classList.add('hidden');
 
+/* ================= 테트리스 (혼자서) ================= */
+const TET_COLORS = ['#27c5e8', '#ffd23f', '#a566e8', '#4ccf6a', '#ff5a5a', '#4a7dff', '#ff9d3d'];   // TET_TYPES 순서
+let tet = null;                       // 진행 중인 판: { s, raf, last, acc, lockT, resets, paused, cell, mini }
+let repDelay = null, repTimer = null;
+const stopRepeat = () => { clearTimeout(repDelay); clearInterval(repTimer); };
+const tetBestKey = () => 'gb_tet_best_' + UID;
+const tetBestLocal = () => Number(localStorage.getItem(tetBestKey()) || 0);
+function openTetris() { stopLobby(); stopRoom(); G = null; stopAnim(); clearPick(); show('scrTetris'); tetStart(); }
+function tetStop() { if (tet) cancelAnimationFrame(tet.raf); tet = null; stopRepeat(); }
+function tetStart() {
+  tetStop();
+  tet = { s: tetNew((Date.now() ^ (Math.random() * 1e9)) >>> 0), raf: 0, last: null, acc: 0, lockT: 0, resets: 0, paused: false, cell: 24, mini: 14 };
+  $('tetOver').classList.add('hidden'); $('tetPause').textContent = '⏸ 잠깐 멈춤';
+  tetFit(); tetHud(); tet.raf = requestAnimationFrame(tetFrame);
+}
+function tetLeave() { tetStop(); enterLobby(); }
+function tetSize(cv, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function tetFit() {
+  if (!tet) return;
+  const availW = $('scrTetris').clientWidth - 36, availH = window.innerHeight - 330;
+  tet.cell = Math.max(15, Math.min(34, Math.floor(availH / TET_H), Math.floor((availW - 105) / TET_W)));
+  tet.mini = Math.max(11, Math.min(18, Math.floor(tet.cell * 0.6)));
+  tetSize($('tetCv'), tet.cell * TET_W, tet.cell * TET_H);
+  tetSize($('tetHoldCv'), tet.mini * 4 + 6, tet.mini * 3);
+  tetSize($('tetNextCv'), tet.mini * 4 + 6, tet.mini * 9);
+  tetHud(); tetPaint();
+}
+window.addEventListener('resize', tetFit);
+function tetBlock(c, x, y, size, color) {
+  c.fillStyle = color; c.fillRect(x + 1, y + 1, size - 2, size - 2);
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 2, y + 2, size - 4, Math.max(2, size * 0.18));
+  c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x + 2, y + size - Math.max(3, size * 0.18) - 1, size - 4, Math.max(2, size * 0.18));
+}
+function tetMiniDraw(cv, types) {
+  const c = cv.getContext('2d'), m = tet.mini;
+  c.clearRect(0, 0, cv.width, cv.height);
+  types.forEach((type, k) => {
+    if (!type) return;
+    const cells = TET_ROTS[type][0], xs = cells.map(p => p[0]), ys = cells.map(p => p[1]);
+    const ox = (m * 4 + 6 - (Math.max(...xs) - Math.min(...xs) + 1) * m) / 2 - Math.min(...xs) * m;
+    const oy = k * m * 3 + (m * 3 - (Math.max(...ys) - Math.min(...ys) + 1) * m) / 2 - Math.min(...ys) * m;
+    cells.forEach(([x, y]) => tetBlock(c, ox + x * m, oy + y * m, m, TET_COLORS[TET_TYPES.indexOf(type)]));
+  });
+}
+function tetHud() {
+  if (!tet) return;
+  const s = tet.s;
+  $('tetScore').textContent = s.score; $('tetLines').textContent = s.lines; $('tetLevel').textContent = s.level;
+  $('tetBest').textContent = Math.max(tetBestLocal(), s.score);
+  tetMiniDraw($('tetHoldCv'), [s.hold]); tetMiniDraw($('tetNextCv'), s.queue.slice(0, 3));
+}
+function tetPaint() {
+  if (!tet) return;
+  const s = tet.s, c = $('tetCv').getContext('2d'), z = tet.cell, W = z * TET_W, H = z * TET_H;
+  c.fillStyle = '#1d2236'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1;
+  for (let x = 1; x < TET_W; x++) { c.beginPath(); c.moveTo(x * z, 0); c.lineTo(x * z, H); c.stroke(); }
+  for (let y = 1; y < TET_H; y++) { c.beginPath(); c.moveTo(0, y * z); c.lineTo(W, y * z); c.stroke(); }
+  s.board.forEach((v, i) => { if (v) tetBlock(c, (i % TET_W) * z, Math.floor(i / TET_W) * z, z, TET_COLORS[v - 1]); });
+  if (!s.over) {
+    const color = TET_COLORS[TET_TYPES.indexOf(s.cur.type)];
+    c.strokeStyle = color; c.lineWidth = 2;                                    // 떨어질 자리 (그림자)
+    tetCells({ ...s.cur, y: tetGhostY(s) }).forEach(([x, y]) => { if (y >= 0) c.strokeRect(x * z + 3, y * z + 3, z - 6, z - 6); });
+    tetCells(s.cur).forEach(([x, y]) => { if (y >= 0) tetBlock(c, x * z, y * z, z, color); });
+  }
+  if (tet.paused && !s.over) {
+    c.fillStyle = 'rgba(20,22,36,.8)'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${Math.max(18, z)}px Pretendard,system-ui,sans-serif`;
+    c.fillText('잠깐 멈춤', W / 2, H / 2);
+  }
+}
+function tetFrame(now) {
+  if (!tet) return;
+  tet.raf = requestAnimationFrame(tetFrame);
+  const dt = tet.last == null ? 0 : Math.min(100, now - tet.last); tet.last = now;
+  const s = tet.s;
+  if (!tet.paused && !s.over) {
+    if (!tetCanDown(s)) {                                                       // 바닥에 닿으면 0.5초 뒤에 굳어요
+      tet.lockT += dt;
+      if (tet.lockT >= 500) { tetLock(s); tetAfterLock(); }
+    } else {
+      tet.lockT = 0; tet.acc += dt;
+      const gap = tetInterval(s.level);
+      while (tet.acc >= gap && tetCanDown(s)) { tet.acc -= gap; s.cur.y++; }
+    }
+  }
+  tetPaint();
+}
+function tetAfterLock() { tet.lockT = 0; tet.acc = 0; tet.resets = 0; tetHud(); if (tet.s.over) tetGameOver(); }
+function tetPauseSet(on) { if (!tet || tet.s.over) return; tet.paused = on; $('tetPause').textContent = on ? '▶ 이어 하기' : '⏸ 잠깐 멈춤'; tetPaint(); }
+function tetAct(a) {
+  if (!tet || tet.s.over) return;
+  if (a === 'pause') return tetPauseSet(!tet.paused);
+  if (tet.paused) return;
+  const s = tet.s; let moved = false;
+  if (a === 'left') moved = tetMove(s, -1);
+  else if (a === 'right') moved = tetMove(s, 1);
+  else if (a === 'rot') moved = tetRotate(s, 1);
+  else if (a === 'rotccw') moved = tetRotate(s, -1);
+  else if (a === 'down') tetSoft(s);
+  else if (a === 'drop') { tetHard(s); tetAfterLock(); }
+  else if (a === 'hold' && tetHold(s)) { tet.lockT = tet.acc = tet.resets = 0; if (s.over) tetGameOver(); }
+  if (moved && !tetCanDown(s) && tet.resets < 15) { tet.lockT = 0; tet.resets++; }
+  if (tet) { tetHud(); tetPaint(); }
+}
+function tetGameOver() {
+  const s = tet.s, record = s.score > tetBestLocal();
+  if (record) localStorage.setItem(tetBestKey(), String(s.score));
+  stopRepeat();
+  $('tetOver').innerHTML = `<div><b style="font-size:24px">게임 오버</b><br>점수 <b>${s.score}</b><br>${s.lines}줄 · 레벨 ${s.level}${record && s.score ? '<br>🎉 내 최고 기록!' : ''}
+    <div class="help" id="tetRankMsg"></div><button class="btn sm" id="tetAgain">다시 하기</button> <button class="btn ghost sm" id="tetHome">로비로</button></div>`;
+  $('tetOver').classList.remove('hidden'); tetHud();
+  recordTetris(s.score, s.lines, s.level);
+}
+/* 테트리스 랭킹: 반·번호로 입장한 학생의 최고 점수만 (더 높을 때만 갱신) */
+async function recordTetris(score, lines, level) {
+  const say = t => { const el = $('tetRankMsg'); if (el) el.textContent = t; };
+  if (!db || score <= 0) return;
+  if (me.guest) return say('손님은 랭킹에 기록되지 않아요 (반·번호로 입장하면 기록돼요)');
+  const ref = F.doc(db, 'ranks_tetris', UID), best = Math.min(score, 200000);
+  const send = () => F.runTransaction(db, async tx => {
+    const snap = await tx.get(ref), old = snap.exists() ? snap.data() : null;
+    if (old && old.best >= best) return old.best;
+    tx.set(ref, { uid: UID, name: me.nick, cls: CLASS_ID, best, lines, level: Math.min(level, 60), updatedAt: F.serverTimestamp() });
+    return null;
+  });
+  const done = kept => say(kept === null ? '🏆 최고 기록을 랭킹에 올렸어요!' : `랭킹의 내 최고 기록은 ${kept}점이에요`);
+  try { done(await send()); }
+  catch (e) {                                                                    // 연속 기록은 10초 간격이 필요해요
+    console.error(e); say('잠시 뒤에 랭킹에 다시 올려 볼게요…');
+    setTimeout(() => send().then(done).catch(() => say('랭킹에 올리지 못했어요')), 11000);
+  }
+}
+$('tetBack').onclick = tetLeave;
+$('tetPause').onclick = () => tetAct('pause');
+$('tetOver').onclick = e => { if (e.target.id === 'tetAgain') tetStart(); else if (e.target.id === 'tetHome') tetLeave(); };
+$('tetCtrl').addEventListener('pointerdown', e => {                              // 누르고 있으면 이동·내리기는 반복
+  const b = e.target.closest('button'); if (!b) return;
+  e.preventDefault(); stopRepeat();
+  const a = b.dataset.t; tetAct(a);
+  if (['left', 'right', 'down'].includes(a)) repDelay = setTimeout(() => { repTimer = setInterval(() => tetAct(a), 70); }, 230);
+});
+for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, stopRepeat);
+window.addEventListener('keydown', e => {
+  if (!tet || $('scrTetris').classList.contains('hidden')) return;
+  const a = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rot', x: 'rot', X: 'rot', z: 'rotccw', Z: 'rotccw', ' ': 'drop', c: 'hold', C: 'hold', Shift: 'hold', p: 'pause', P: 'pause', Escape: 'pause' }[e.key];
+  if (!a) return;
+  e.preventDefault();
+  if (e.repeat && !['left', 'right', 'down'].includes(a)) return;
+  tetAct(a);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) tetPauseSet(true); });
+
 /* ================= 시작 ================= */
-if (me) { await setIdentity(); enterLobby(); } else show('scrLogin');
+if (me) { if (!me.guest) await setIdentity(); enterLobby(); } else show('scrLogin');
 </script>
 </body>
 </html>

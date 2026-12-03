@@ -38,6 +38,26 @@ service cloud.firestore {
                     && request.time > resource.data.updatedAt + duration.value(10, 's');
     }
 
+    // 테트리스(혼자서) 최고 점수: 더 높은 점수로만 갱신. 혼자 하는 게임이라 점수의 진위까지는 확인할 수 없음
+    match /ranks_tetris/{uid} {
+      allow read: if true;
+      allow create: if validTetris(request.resource.data, uid);
+      allow update: if validTetris(request.resource.data, uid)
+                    && request.resource.data.best > resource.data.best
+                    && request.time > resource.data.updatedAt + duration.value(10, 's');
+    }
+
+    function validTetris(d, uid) {
+      return d.keys().hasOnly(['uid', 'name', 'cls', 'best', 'lines', 'level', 'updatedAt'])
+          && d.keys().hasAll(['uid', 'name', 'cls', 'best', 'lines', 'level', 'updatedAt'])
+          && d.uid == uid && uid.size() >= 8 && uid.size() <= 40
+          && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 40
+          && d.best is int && d.best > 0 && d.best <= 200000
+          && d.lines is int && d.lines >= 0 && d.lines <= 5000
+          && d.level is int && d.level >= 1 && d.level <= 60
+          && d.updatedAt == request.time;
+    }
+
     function rankCollections() {
       return ['ranks_omok', 'ranks_baduk', 'ranks_chess', 'ranks_janggi', 'ranks_alkkagi', 'ranks_itemkkagi'];
     }
