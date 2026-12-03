@@ -875,6 +875,9 @@ function rankNext(old, result, info) {
 }
 const sortRank = list => [...list].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses || String(a.name).localeCompare(String(b.name)));
 
+/* ---------- 끝난 방 자동 정리 ---------- */
+const isRoomExpired = (status, updatedMs, nowMs) => status === 'ended' && updatedMs != null && nowMs - updatedMs >= 3600e3;
+
 /* ---------- 말 이름과 움직이는 법 ---------- */
 const PIECES = {
   chess: {
@@ -993,16 +996,24 @@ $('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum')
 
 /* ================= 로비 ================= */
 let unLobby = null;
-function stopLobby() { if (unLobby) { unLobby(); unLobby = null; } }
+let lobbyTimer = null, lobbyDocs = [];
+function stopLobby() { if (unLobby) { unLobby(); unLobby = null; } clearInterval(lobbyTimer); lobbyTimer = null; }
+/* 끝난 지 1시간이 지난 방은 목록에서 빼고 지워요. 누가 로비를 열어 두기만 해도 정리돼요 */
+function sweepRooms() {
+  const now = nowMs(), keep = [];
+  for (const d of lobbyDocs) {
+    const data = d.data();
+    if (isRoomExpired(data.status, millis(data.updatedAt), now)) F.deleteDoc(d.ref).catch(e => console.error('방 정리 실패', e));
+    else keep.push({ id: d.id, ...data });
+  }
+  renderRooms(keep.filter(r => GAMES[r.game]).map(r => ({ ...r, old: now - (r.updatedAt?.toMillis?.() ?? now) >= ROOM_TTL_H * 3600e3 })));
+}
 function watchLobby() {
   stopLobby();
   if (!db) { renderRooms([]); return; }
   const q = F.query(F.collection(db, ROOMS), F.orderBy('createdAt', 'desc'), F.limit(60));
-  unLobby = F.onSnapshot(q, snap => {
-    const now = Date.now();
-    renderRooms(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => GAMES[r.game])
-      .map(r => ({ ...r, old: now - (r.updatedAt?.toMillis?.() ?? now) >= ROOM_TTL_H * 3600e3 })));
-  }, e => { console.error(e); toast('방 목록을 불러오지 못했어요 (Firestore 규칙 확인)'); });
+  unLobby = F.onSnapshot(q, snap => { lobbyDocs = snap.docs; sweepRooms(); }, e => { console.error(e); toast('방 목록을 불러오지 못했어요 (Firestore 규칙 확인)'); });
+  lobbyTimer = setInterval(sweepRooms, 60000);
 }
 function roomCard(r) {
   const st = r.status === 'waiting' ? ['b-wait','참가 가능'] : r.status === 'playing' ? ['b-play','대국 중'] : ['b-end','끝남'];
