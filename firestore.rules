@@ -27,30 +27,8 @@ service cloud.firestore {
       allow delete: if true;
     }
 
-    // 로그인한 사람의 내 정보: 본인만 읽고 쓸 수 있음. 랭킹 규칙이 '상대도 진짜 로그인한 사람'인지 확인하는 데 씀
-    match /profiles/{uid} {
-      allow read, delete: if schoolUser(uid);
-      allow create, update: if schoolUser(uid) && validProfile(request.resource.data, uid);
-    }
-
-    // 학교 메일(@senedu.kr)로 가입하고 메일 인증까지 끝낸 본인인가
-    function schoolUser(uid) {
-      return request.auth != null && request.auth.uid == uid
-          && request.auth.token.email_verified == true
-          && request.auth.token.email.lower().matches('.*@senedu[.]kr')
-          && request.auth.token.firebase.sign_in_provider == 'password';
-    }
-
-    function validProfile(d, uid) {
-      return d.keys().hasOnly(['uid', 'nick', 'cls', 'num', 'name', 'updatedAt'])
-          && d.keys().hasAll(['uid', 'nick', 'cls', 'num', 'name', 'updatedAt'])
-          && d.uid == uid
-          && d.nick is string && d.nick.size() <= 20 && d.cls is string && d.cls.size() <= 10
-          && d.num is string && d.num.size() <= 4 && d.name is string && d.name.size() <= 40
-          && d.updatedAt == request.time;
-    }
-
-    // 종목별 랭킹: 로그인한 본인의 기록만, 실제로 끝난 대국을 근거로, 한 번에 1판씩만 늘릴 수 있고 지울 수 없음
+    // 종목별 랭킹: 문서 이름이 곧 '반·번호의 고유 번호'. 실제로 끝난 대국의 결과대로만, 한 번에 1판씩만 늘릴 수 있고 지울 수 없음
+    // (로그인이 없어서 남의 반·번호를 쓰는 것까지는 막지 못함): 로그인한 본인의 기록만, 실제로 끝난 대국을 근거로, 한 번에 1판씩만 늘릴 수 있고 지울 수 없음
     match /{coll}/{uid} {
       allow read: if coll in rankCollections();
       allow create: if rankWrite(coll, uid, request.resource.data, 0, 0, 0);
@@ -68,7 +46,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
           && d.keys().hasAll(['uid', 'name', 'cls', 'wins', 'losses', 'draws', 'points', 'roomId', 'round', 'updatedAt'])
           && d.uid == uid && uid.size() <= 40
-          && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 10
+          && d.name is string && d.name.size() <= 40 && d.cls is string && d.cls.size() <= 40
           && d.wins is int && d.losses is int && d.draws is int && d.wins >= 0 && d.losses >= 0 && d.draws >= 0
           && d.points == d.wins * 3 + d.draws
           && d.roomId is string && d.roomId.size() <= 40 && d.round is int
@@ -77,8 +55,7 @@ service cloud.firestore {
 
     // w, l, dr: 이전 기록(없으면 0). 근거가 되는 대국방을 읽어서 결과와 일치하는지 확인
     function rankWrite(coll, uid, d, w, l, dr) {
-      return schoolUser(uid)
-          && coll in rankCollections() && validRank(d, uid)
+      return coll in rankCollections() && validRank(d, uid)
           && rankMatchesRoom(coll, uid, d, w, l, dr);
     }
 
@@ -92,7 +69,6 @@ service cloud.firestore {
           && room.white != null && (room.black.uid == uid || room.white.uid == uid) && foe.uid != uid
           && room.winner in ['B', 'W', 'draw']
           && (!(room.reason in ['resign', 'timeout', 'timeoutDraw']) || room.moveCount >= 6)
-          && exists(/databases/$(database)/documents/profiles/$(foe.uid))
           && d.wins + d.losses + d.draws == w + l + dr + 1
           && d[field] == (field == 'wins' ? w : (field == 'losses' ? l : dr)) + 1;
     }

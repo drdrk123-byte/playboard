@@ -128,25 +128,13 @@
   <div class="card login">
     <div class="big">♟️</div>
     <h1>우리반 보드게임</h1>
-    <p>오목·바둑·체스·장기·알까기·아이템 알까기<br>반·번호·닉네임을 입력해요 🙂</p>
+    <p>오목·바둑·체스·장기·알까기·아이템 알까기<br>반·번호·닉네임을 입력해요 🙂<br><small style="color:var(--sub)">같은 반·번호면 닉네임을 바꿔도 같은 친구로 랭킹이 이어져요</small></p>
     <div class="row">
       <div class="field" style="flex:1"><label>반</label><input id="inCls" placeholder="예) 5-2" maxlength="6" /></div>
       <div class="field" style="flex:1"><label>번호</label><input id="inNum" type="number" min="1" max="40" placeholder="예) 7" /></div>
     </div>
     <div class="field"><label>닉네임</label><input id="inNick" placeholder="예) 바둑왕" maxlength="8" /></div>
-    <div id="mailBox">
-      <div class="field"><label>학교 메일 <small style="font-weight:600;color:var(--sub)">(@senedu.kr)</small></label><input id="inEmail" type="email" inputmode="email" autocomplete="username" placeholder="아이디@senedu.kr" maxlength="60" /></div>
-      <div class="field"><label>비밀번호</label><input id="inPw" type="password" autocomplete="current-password" placeholder="6자 이상" maxlength="40" /></div>
-    </div>
-    <button class="btn blue" style="width:100%;margin-top:2px" id="btnEmailLogin">🔐 학교 메일로 로그인하고 입장</button>
-    <div class="row" id="mailLinks" style="margin:8px 0">
-      <button class="btn ghost sm" style="flex:1" id="btnSignUp">✉️ 처음이라면 가입하기</button>
-      <button class="btn ghost sm" style="flex:1" id="btnReset">비밀번호를 잊었어요</button>
-    </div>
-    <div class="banner hidden" id="authNote" style="text-align:left"></div>
-    <div class="help" id="loginHint" style="margin:6px 0">학교 메일로 로그인하면 <b>랭킹에 기록</b>되고, 다른 기기에서도 같은 기록을 이어 가요.</div>
-    <button class="btn ghost" style="width:100%;margin-top:4px" id="btnLogin">로그인 없이 입장 (랭킹 기록 안 됨)</button>
-    <button class="btn ghost sm hidden" style="margin-top:12px" id="btnSignOut">로그아웃</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="btnLogin">입장하기 🚀</button>
   </div>
 </section>
 
@@ -160,8 +148,6 @@
       <button class="btn ghost sm" id="btnLogout">이름 바꾸기</button>
     </div>
   </header>
-  <div class="banner hidden" id="guestBanner">🔐 <b>로그인 없이 입장했어요.</b> 대국은 할 수 있지만 <b>랭킹에는 기록되지 않아요.</b>
-    <button class="btn blue sm" style="margin-left:8px" id="btnGoLogin">학교 메일로 로그인</button></div>
   <div class="banner hidden" id="cfgBanner">
     ⚙️ <b>아직 Firebase가 연결되지 않았어요.</b> 지금은 <b>한 기기에서 둘이 하기</b>만 할 수 있어요.<br>
     index.html 안의 <code>firebaseConfig</code>를 채우면 친구들과 온라인 대전이 돼요.
@@ -922,8 +908,7 @@ function show(id) { ['scrLogin','scrLobby','scrGame'].forEach(s => $(s).classLis
 let me = JSON.parse(localStorage.getItem('gb_me') || 'null');
 if (!localStorage.getItem('gb_uid')) localStorage.setItem('gb_uid', Math.random().toString(36).slice(2) + Date.now().toString(36));
 const GUEST_UID = localStorage.getItem('gb_uid');
-let UID = GUEST_UID;        // 로그인하면 계정(학교 메일)의 고유 번호로 바뀌어요
-let authUser = null;
+let UID = GUEST_UID;        // 입장하면 '반·번호의 고유 번호'로 바뀌어요 (아래 setIdentity)
 function ruleText(r) {
   const parts = [];
   if (r.game === 'omok') parts.push(r.rule33 === true ? '3-3 금지' : '3-3 허용');
@@ -931,123 +916,58 @@ function ruleText(r) {
   if (r.timeLimit > 0) parts.push(isTotalClock(r.game) ? `한 사람당 ${Math.round(r.timeLimit / 60)}분` : `한 수 ${Number(r.timeLimit)}초`);
   return parts.join(' · ');
 }
-const myName = () => `${me.nick}(${me.cls} ${me.num}번)`;
+const myName = () => me.nick;   // 방에는 닉네임만 저장해요 (반·번호는 저장하지 않아요)
+
+/* 반·번호는 개인정보라 그대로 저장하지 않고, 같은 반·번호면 항상 같은 '고유 번호(uid 모양)'로 바꿔서 써요.
+   같은 반·번호면 다른 기기에서도 같은 학생으로 보고, 닉네임을 바꿔도 랭킹이 이어져요.
+   ※ 반·번호는 경우의 수가 적어서 이 변환은 눈으로 읽히지 않게 하는 정도예요 (완전한 비밀 보호는 아니에요). */
+let CLASS_ID = null;
+const normClass = s => String(s).trim().toLowerCase().replace(/\s+/g, '');
+async function hashHex(text) {
+  if (globalThis.crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let out = '';                                              // 암호화 기능이 없는 환경용 대체 계산
+  for (const seed of [0x9e3779b1, 0x85ebca6b, 0xc2b2ae35, 0x27d4eb2f]) {
+    let h = seed ^ text.length;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 2654435761) ^ (h >>> 15);
+    out += (h >>> 0).toString(16).padStart(8, '0');
+  }
+  return out;
+}
+async function setIdentity() {
+  UID = (await hashHex(`student|${normClass(me.cls)}|${parseInt(me.num, 10)}`)).slice(0, 32);
+  CLASS_ID = (await hashHex(`class|${normClass(me.cls)}`)).slice(0, 32);
+}
 const gameLabel = (game, size) => GAMES[game].name + (game === 'baduk' ? ` ${size}×${size}` : isAK(game) ? ` (돌 ${size}개)` : '');
 
 /* ================= Firebase ================= */
-/* 학교 메일(@senedu.kr)로 가입하고, 메일 인증까지 끝낸 사람만 로그인한 것으로 봐요 (규칙도 같은 조건을 확인해요) */
-const SCHOOL_MAIL = '@senedu.kr';
-const isSchoolUser = u => !!u && u.emailVerified === true && String(u.email || '').toLowerCase().endsWith(SCHOOL_MAIL)
-  && (u.providerData || []).some(p => p.providerId === 'password');
-let db = null, F = null, A = null, auth = null;
+let db = null, F = null;
 if (firebaseConfig.apiKey) {
   try {
     const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
     F = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
-    A = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');   // 학교 메일 로그인
     const fbApp = initializeApp(firebaseConfig);
-    db = F.getFirestore(fbApp); auth = A.getAuth(fbApp);
-    authUser = await new Promise(res => { const off = A.onAuthStateChanged(auth, u => { off(); res(u); }); });   // 이전 로그인 복원
-    if (authUser && !isSchoolUser(authUser)) { await A.signOut(auth).catch(() => {}); authUser = null; }   // 예전 구글 로그인 등은 받지 않아요
-    if (authUser) UID = authUser.uid;
+    db = F.getFirestore(fbApp);
   } catch (e) { console.error(e); toast('Firebase 연결 실패 — 한 기기 모드만 가능해요'); }
 }
 
 /* ================= 입장 ================= */
-function enterLobby() {
-  $('meChip').textContent = '🙋 ' + myName() + (authUser ? ' 🔐' : '');
-  show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db);
-  $('guestBanner').classList.toggle('hidden', !auth || !!authUser);
-  saveProfile(); watchLobby();
-}
-/* 랭킹 규칙이 '상대도 실제 로그인한 사람인지' 확인할 때 쓰는 내 정보 (본인만 읽을 수 있어요) */
-async function saveProfile() {
-  if (!db || !authUser || !me) return;
-  try { await F.setDoc(F.doc(db, 'profiles', UID), { uid: UID, nick: me.nick, cls: me.cls, num: String(me.num), name: myName(), updatedAt: F.serverTimestamp() }); }
-  catch (e) { console.error(e); }
-}
+function enterLobby() { $('meChip').textContent = '🙋 ' + me.nick; show('scrLobby'); $('cfgBanner').classList.toggle('hidden', !!db); watchLobby(); }
 function readLoginForm() {
   const cls = $('inCls').value.trim(), num = $('inNum').value.trim(), nick = $('inNick').value.trim();
   if (!cls || !num || !nick) { toast('반, 번호, 닉네임을 모두 써 주세요'); return null; }
   if (!/^\d{1,2}$/.test(num)) { toast('번호는 1~2자리 숫자로 써 주세요'); return null; }
   return { cls, num, nick };
 }
-function renderLogin() {
-  const on = !!authUser, has = !!auth;
-  $('mailBox').classList.toggle('hidden', !has || on);
-  $('mailLinks').classList.toggle('hidden', !has || on);
-  $('btnEmailLogin').classList.toggle('hidden', !has);
-  $('btnEmailLogin').textContent = on ? '✅ 입장하기 (로그인됨)' : '🔐 학교 메일로 로그인하고 입장';
-  $('loginHint').classList.toggle('hidden', !has || on);
-  $('btnLogin').classList.toggle('hidden', on);
-  $('btnSignOut').classList.toggle('hidden', !on);
-  if (on) showAuthNote('');
-}
-const showAuthNote = html => { const el = $('authNote'); el.innerHTML = html; el.classList.toggle('hidden', !html); };
-const authError = e => ({
-  'auth/email-already-in-use': '이미 가입된 메일이에요. 아래 "로그인"을 눌러 주세요',
-  'auth/invalid-credential': '메일 또는 비밀번호가 맞지 않아요',
-  'auth/wrong-password': '메일 또는 비밀번호가 맞지 않아요',
-  'auth/user-not-found': '메일 또는 비밀번호가 맞지 않아요',
-  'auth/invalid-email': '메일 주소를 다시 확인해 주세요',
-  'auth/weak-password': '비밀번호는 6자 이상으로 써 주세요',
-  'auth/too-many-requests': '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요',
-  'auth/operation-not-allowed': '학교 메일 로그인이 아직 켜지지 않았어요. 선생님께 알려 주세요',
-  'auth/unauthorized-domain': '이 주소는 로그인이 허용되지 않았어요 (Firebase 인증 > 설정 > 승인된 도메인)',
-  'auth/network-request-failed': '인터넷 연결을 확인해 주세요'
-}[e.code] || `처리하지 못했어요 (${e.code || e.message})`);
-function readSchoolMail() {
-  const mail = $('inEmail').value.trim().toLowerCase();
-  if (!mail.endsWith(SCHOOL_MAIL) || mail.length <= SCHOOL_MAIL.length) { toast(`학교 메일(${SCHOOL_MAIL})로만 가입할 수 있어요`); return null; }
-  return mail;
-}
-$('btnEmailLogin').onclick = async () => {
+$('btnLogin').onclick = async () => {
   const form = readLoginForm(); if (!form) return;
-  if (!authUser) {
-    const mail = readSchoolMail(), pw = $('inPw').value; if (!mail) return;
-    if (!pw) return toast('비밀번호를 써 주세요');
-    let user;
-    try { await A.signInWithEmailAndPassword(auth, mail, pw); user = auth.currentUser; await user.reload(); user = auth.currentUser; }
-    catch (e) { console.error(e); return toast(authError(e)); }
-    if (!isSchoolUser(user)) {
-      if (user.emailVerified === false) {
-        showAuthNote('✉️ <b>메일 인증이 아직이에요.</b> 받은 메일의 링크를 누른 뒤 다시 로그인해 주세요. 메일이 안 보이면 스팸함도 확인해 보세요.<br><button class="btn sm" style="margin-top:8px" id="btnResend">인증 메일 다시 보내기</button>');
-        return;
-      }
-      await A.signOut(auth).catch(() => {}); return toast(`학교 메일(${SCHOOL_MAIL})로만 로그인할 수 있어요`);
-    }
-    authUser = user; UID = user.uid; showAuthNote('');
-  }
-  me = form; localStorage.setItem('gb_me', JSON.stringify(me)); enterLobby();
+  me = form; localStorage.setItem('gb_me', JSON.stringify(me));
+  await setIdentity(); enterLobby();
 };
-$('btnSignUp').onclick = async () => {
-  const mail = readSchoolMail(), pw = $('inPw').value; if (!mail) return;
-  if (pw.length < 6) return toast('비밀번호는 6자 이상으로 써 주세요');
-  try {
-    const { user } = await A.createUserWithEmailAndPassword(auth, mail, pw);
-    await A.sendEmailVerification(user); await A.signOut(auth);
-  } catch (e) { console.error(e); return toast(authError(e)); }
-  showAuthNote(`✉️ <b>${esc(mail)}</b> 으로 인증 메일을 보냈어요. 메일함(스팸함도!)에서 링크를 누른 뒤, 위의 <b>로그인</b> 버튼을 눌러 주세요.`);
-};
-$('btnReset').onclick = async () => {
-  const mail = readSchoolMail(); if (!mail) return;
-  try { await A.sendPasswordResetEmail(auth, mail); toast('비밀번호를 다시 정하는 메일을 보냈어요 ✉️'); } catch (e) { console.error(e); toast(authError(e)); }
-};
-$('authNote').onclick = async e => {
-  if (e.target.id !== 'btnResend' || !auth.currentUser) return;
-  try { await A.sendEmailVerification(auth.currentUser); toast('인증 메일을 다시 보냈어요 ✉️'); } catch (err) { console.error(err); toast(authError(err)); }
-};
-$('btnSignOut').onclick = async () => {
-  try { await A.signOut(auth); } catch (e) { console.error(e); }
-  authUser = null; UID = GUEST_UID; renderLogin(); toast('로그아웃했어요');
-};
-$('btnGoLogin').onclick = () => $('btnLogout').click();
-$('btnLogin').onclick = () => {
-  const form = readLoginForm(); if (!form) return;
-  me = form; localStorage.setItem('gb_me', JSON.stringify(me)); enterLobby();
-};
-for (const id of ['inNick', 'inEmail', 'inPw']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') ($('btnEmailLogin').classList.contains('hidden') ? $('btnLogin') : $('btnEmailLogin')).click(); });
-$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum').value = me.num; $('inNick').value = me.nick; } stopLobby(); renderLogin(); show('scrLogin'); };
+$('inNick').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+$('btnLogout').onclick = () => { if (me) { $('inCls').value = me.cls; $('inNum').value = me.num; $('inNick').value = me.nick; } stopLobby(); show('scrLogin'); };
 
 /* ================= 로비 ================= */
 let unLobby = null;
@@ -1843,9 +1763,6 @@ async function recordRank() {
   const mc = myColor(), result = rankResult(G, mc); if (!result) return;
   const roomId = roomRef.id, round = G.round ?? 0, key = `${roomId}#${round}`;
   if (rankedKeys.has(key) || (rankTries[key] ?? 0) >= 3) return;
-  if (!authUser) {                                            // 로그인 안 한 사람은 기록하지 않아요
-    rankedKeys.add(key); toast('🔐 학교 메일로 로그인하면 랭킹에 기록돼요'); return;
-  }
   rankTries[key] = (rankTries[key] ?? 0) + 1; rankBusy = true;
   const game = G.game;
   try {
@@ -1854,14 +1771,14 @@ async function recordRank() {
     await F.runTransaction(db, async tx => {
       const s = await tx.get(ref), old = s.exists() ? s.data() : null;
       if (old?.roomId === roomId && old?.round === round) return;      // 이미 기록된 판
-      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: me.cls, roomId, round }), updatedAt: F.serverTimestamp() });
+      tx.set(ref, { ...rankNext(old, result, { uid: UID, name: myName(), cls: CLASS_ID, roomId, round }), updatedAt: F.serverTimestamp() });
       wrote = true;
     });
     rankedKeys.add(key); localStorage.setItem('gb_ranked', JSON.stringify([...rankedKeys].slice(-60)));
     if (wrote) toast({ win: '🏆 이겼어요! 랭킹 +3점', draw: '🤝 무승부 랭킹 +1점', loss: '랭킹에 기록했어요' }[result]);
   } catch (e) {
     console.error(e);
-    if ((rankTries[key] ?? 0) >= 3) toast('랭킹에 기록하지 못했어요. 두 사람 모두 학교 메일로 로그인해야 기록돼요');
+    if ((rankTries[key] ?? 0) >= 3) toast('랭킹에 기록하지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요');
     setTimeout(() => { rankBusy = false; if (G) recordRank(); }, 11000);   // 연속 기록은 10초 간격이 필요해요
     return;
   }
@@ -1879,7 +1796,7 @@ async function loadRank() {
 }
 function renderRank() {
   if (!rk.rows) return;
-  const rows = sortRank(rk.rows.filter(r => rk.scope === 'all' || r.cls === me.cls)).slice(0, 30);
+  const rows = sortRank(rk.rows.filter(r => rk.scope === 'all' || r.cls === CLASS_ID)).slice(0, 30);
   $('rkList').innerHTML = rows.length ? `<table class="rk"><tr><th>순위</th><th>이름</th><th>승-무-패</th><th style="text-align:right">점수</th></tr>${
     rows.map((r, i) => `<tr class="${r.uid === UID ? 'me' : ''}"><td class="n">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(r.name)}</td><td>${r.wins}-${r.draws}-${r.losses}</td><td class="p">${r.points}</td></tr>`).join('')}</table>`
     : '<div class="empty">아직 기록이 없어요. 대국을 하고 첫 번째 주인공이 되어 보세요! 🎈</div>';
@@ -1895,8 +1812,7 @@ $('rkRefresh').onclick = loadRank;
 $('rkClose').onclick = () => $('mdRank').classList.add('hidden');
 
 /* ================= 시작 ================= */
-renderLogin();
-if (me) enterLobby(); else show('scrLogin');
+if (me) { await setIdentity(); enterLobby(); } else show('scrLogin');
 </script>
 </body>
 </html>
